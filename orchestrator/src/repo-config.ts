@@ -136,10 +136,11 @@ export const RepoConfig = z.strictObject({
   // The stack the team decided (`orch team`); goes into every dev's context next to the repo conventions.
   stack: z.string().max(400).default(""),
   proposed_agents: ProposedAgents.optional(),
-  // Tracked docs of the repo (README, CHANGELOG...) the docs node may update on the ticket's branch, before review; exact relative .md paths.
+  // Tracked docs of the repo the docs node may update on the ticket's branch, before review; exact relative .md paths.
+  // The cap fits the whole DOCUMENTATION.md docs map.
   project_docs: z
     .array(z.string().regex(/^(?!.*(^|\/)\.\.?(\/|$))[\w.-]+(\/[\w.-]+)*\.md$/, "project_docs entries must be relative .md paths"))
-    .max(10)
+    .max(30)
     .default([]),
 });
 export type RepoConfig = z.infer<typeof RepoConfig>;

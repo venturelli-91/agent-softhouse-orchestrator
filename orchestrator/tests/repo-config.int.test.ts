@@ -278,6 +278,15 @@ test("project_docs accepts relative .md paths only", () => {
   rmSync(ok.d, { recursive: true, force: true });
 });
 
+test("project_docs takes up to 30 paths, the whole DOCUMENTATION.md map", () => {
+  const paths = (n: number) => Array.from({ length: n }, (_, i) => `docs/t${i}.md`);
+  const ok = repo(JSON.stringify({ project_docs: paths(30) }));
+  assert.equal(loadRepoConfig(ok.d, ok.base).project_docs.length, 30);
+  const over = repo(JSON.stringify({ project_docs: paths(31) }));
+  assert.throws(() => loadRepoConfig(over.d, over.base), /project_docs/);
+  [ok.d, over.d].forEach((d) => rmSync(d, { recursive: true, force: true }));
+});
+
 test("deploy checks, metrics_url and max_error_rate are optional and kept as given", () => {
   const extra = { checks: [{ method: "POST", path: "/items", expect_status: 201, body: '{"a":1}' }], metrics_url: "https://x.example/metrics", max_error_rate: 0.05 };
   const t = withDeploy({ ...okDeploy, ...extra });
