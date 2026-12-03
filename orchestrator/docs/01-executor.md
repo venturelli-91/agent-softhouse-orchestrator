@@ -52,14 +52,15 @@ Deliberately discarded:
   `--max-turns = TURNS_<ROLE> + 1`.
 - `ANTHROPIC_*` is not "removed": the subprocess env is a **whitelist** (`PATH`,
   `USERPROFILE`, `APPDATA`, ...), so nothing outside it reaches `claude`. The
-  subscription login is still findable via `USERPROFILE`/`APPDATA`.
+  subscription login is still findable via `USERPROFILE`/`APPDATA`. The one exception is a role routed to DeepSeek
+  ([15-deepseek.md](15-deepseek.md)): its `claude` process gets `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN`.
 
 ## Permission table
 
 | Role | Tools | Note |
 |---|---|---|
 | triage, reviewer, qa | `Read, Grep, Glob` | read-only; reviewer/qa receive the diff in the context |
-| dev | + `Write(./**)`, `Edit(./**)` and shell (`PowerShell` on Windows, `Bash` on POSIX; see `SHELL`) | shell only with `git add/commit/status/diff`, `npm test`, `npm run typecheck`; denies `git push/remote/config`, `rm -r`, `npm exec/npx/config/publish/pkg`, writes to `.git/**`, `.gitattributes`, `.gitmodules`; all roles deny reading `.env*`, `~/.ssh`, `~/.claude`, `~/.npmrc`, `~/.git-credentials`, `.git/config` |
+| dev | + `Write(./**)`, `Edit(./**)` and shell (`PowerShell` on Windows, `Bash` on POSIX; see `SHELL`) | shell only with `git add/commit/status/diff`, `npm test`, `npm run typecheck`; denies `git push/remote/config`, `rm -r`, `npm exec/npx/config/publish/pkg`, writes to `.git/**`, `.gitattributes`, `.gitmodules`; all roles deny reading `.env*` (anywhere on disk), `/proc`, `~/.ssh`, `~/.claude`, `~/.npmrc`, `~/.git-credentials`, `.git/config` |
 
 **Known limit:** a `Bash` allowlist/denylist is a weak barrier (alternative commands
 can bypass a pattern). The strong barriers are: a worktree without `.env` (ignored files

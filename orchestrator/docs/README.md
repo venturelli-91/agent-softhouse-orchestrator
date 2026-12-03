@@ -24,6 +24,7 @@ the real barriers are code, CLI permissions, an isolated worktree and a minimal 
 | [12-operations.md](12-operations.md) | deploy, watch, probe, webcheck, load |
 | [13-blockers.md](13-blockers.md) | blockers found in one real session: evidence, cause, what was done |
 | [14-graph.md](14-graph.md) | current graph, generated from `src/graph.ts` |
+| [15-deepseek.md](15-deepseek.md) | optional DeepSeek routing for read-only roles: variables, limits, how to turn it on and off |
 
 ## Decisions and findings (task 1)
 
