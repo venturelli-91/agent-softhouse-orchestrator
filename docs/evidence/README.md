@@ -40,8 +40,8 @@ orch approve <id>             # ...through to completion
 orch clean <id>               # appends one line to ORCH_HOME/metrics.jsonl
 ```
 
-`orch clean` writes one JSON line per ticket (route, tasks, revisions, escalations, time, tokens, cost,
-total and per-node). Copy those lines into `docs/evidence/cost-<n>/metrics.jsonl` plus the `run.log`, and
+`orch clean` writes one JSON line per ticket (route, tasks, revisions, escalations, time, tokens, cache, cost,
+total and per-node, plus the models of each node). Copy those lines into `docs/evidence/cost-<n>/metrics.jsonl` plus the `run.log`, and
 update the "Cost per ticket" row in `docs/portfolio/VERIFIED.md` with the real figures. A handful of
 tickets on a representative repo is enough to replace the single sample; an average over the set, not one
 trivial ticket, is the honest number.
