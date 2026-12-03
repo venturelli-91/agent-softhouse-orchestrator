@@ -153,12 +153,15 @@ export async function runAgent<T>(req: Req<T>): Promise<Result<T>> {
   if (!ex) throw new NodeFailure(`unknown EXECUTOR: ${name}`);
   const capped = dailyCapReached();
   if (capped) throw new NodeFailure(capped);
-  try {
-    const result = await withRetry(() => ex.run(req));
-    recordUsage(tokens(result.usage));
-    return result;
-  } catch (e) {
-    if (e instanceof NodeFailure && e.usage) recordUsage(tokens(e.usage));
-    throw e;
-  }
+  // Recorded per attempt: a transient failure that spent tokens counts even when the retry succeeds.
+  return withRetry(async () => {
+    try {
+      const result = await ex.run(req);
+      recordUsage(tokens(result.usage));
+      return result;
+    } catch (e) {
+      if (e instanceof NodeFailure && e.usage) recordUsage(tokens(e.usage));
+      throw e;
+    }
+  });
 }
