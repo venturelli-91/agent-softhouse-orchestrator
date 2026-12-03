@@ -28,6 +28,10 @@ test("dev has no git push, rm -r or .env reading", () => {
   assert.ok(!PERMISSIONS.dev.allow.some((t) => t.includes("push")));
 });
 
+test("every role is denied .env files anywhere on disk and the process environment on Linux", () => {
+  for (const [role, p] of Object.entries(PERMISSIONS)) for (const rule of ["Read(//**/.env*)", "Read(//proc/**)"]) assert.ok(p.deny.includes(rule), role);
+});
+
 test("model, effort and turns come only from the environment; per-role override", () => {
   const a = claudeArgs({ role: "qa", schema }, "sys", env);
   assert.equal(arg(a, "--model"), "m-qa");

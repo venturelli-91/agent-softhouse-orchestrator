@@ -5,8 +5,10 @@ import { DEFAULT_TEST } from "./commands.ts";
 const sh = (...patterns: string[]) => patterns.map((p) => `${SHELL}(${p})`);
 
 const READ_ONLY = ["Read", "Grep", "Glob"];
+// `**/` only covers the cwd; `//` anchors at the disk root (any drive), which is what protects the orchestrator's own .env.
+// /proc holds the environment of the running process, where the key of a routed call lives.
 const SECRETS = [
-  "Read(**/.env*)", "Edit(**/.env*)", "Write(**/.env*)",
+  "Read(**/.env*)", "Edit(**/.env*)", "Write(**/.env*)", "Read(//**/.env*)", "Read(//proc/**)",
   "Read(~/.ssh/**)", "Read(~/.claude/**)", "Read(~/.npmrc)", "Read(~/.git-credentials)", "Read(**/.git/config)",
 ];
 // Git hooks, filters and fsmonitor run code: the dev must not write to them.
