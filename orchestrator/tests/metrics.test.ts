@@ -41,3 +41,19 @@ test("a planner run marks the ticket ambiguous; recordMetrics appends one JSON l
   assert.equal(lines[0].tasks, 1);
   assert.equal(lines[1].id, "T-1");
 });
+
+test("cache tokens are summed per node and in total, apart from `tokens`; an entry without them counts as zero", () => {
+  const cached = (cache_read: number, cache_create: number) => ({ ...u(10, 5, 0), cache_read, cache_create });
+  const m = ticketMetrics({
+    ...ticket,
+    history: [
+      { node: "dev", time: "t1", result: "a", ms: 1, usage: cached(100, 20) },
+      { node: "dev", time: "t2", result: "b", ms: 1, usage: cached(200, 30) },
+      { node: "qa", time: "t3", result: "c", ms: 1, usage: cached(7, 0) },
+      { node: "triage", time: "t4", result: "d", ms: 1, usage: u(1, 1, 0) },
+    ],
+  });
+  assert.deepEqual([m.nodes.dev.cache_read, m.nodes.dev.cache_create], [300, 50]);
+  assert.deepEqual([m.nodes.triage.cache_read, m.nodes.triage.cache_create], [0, 0]);
+  assert.deepEqual([m.tokens, m.cache_read, m.cache_create], [47, 307, 50]);
+});
