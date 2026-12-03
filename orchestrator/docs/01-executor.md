@@ -54,14 +54,21 @@ Deliberately discarded:
   `USERPROFILE`, `APPDATA`, ...), so nothing outside it reaches `claude`. The
   subscription login is still findable via `USERPROFILE`/`APPDATA`. The one exception is a role routed to DeepSeek
   ([15-deepseek.md](15-deepseek.md)): its `claude` process also gets the endpoint, the key and
-  two `CLAUDE_CODE_DISABLE_*` variables, and may read only its worktree.
+  `CLAUDE_CODE_DISABLE_AUTO_MEMORY`. Every role without a shell gets `CLAUDE_CODE_DISABLE_ATTACHMENTS`.
 
 ## Permission table
 
 | Role | Tools | Note |
 |---|---|---|
-| triage, reviewer, qa | `Read, Grep, Glob` | read-only; reviewer/qa receive the diff in the context |
+| every role but dev | `Read, Grep, Glob`, only inside the folder the role runs in (`Read(./**)`) | read-only; reviewer/qa receive the diff in the context |
 | dev | + `Write(./**)`, `Edit(./**)` and shell (`PowerShell` on Windows, `Bash` on POSIX; see `SHELL`) | shell only with `git add/commit/status/diff`, `npm test`, `npm run typecheck`; denies `git push/remote/config`, `rm -r`, `npm exec/npx/config/publish/pkg`, writes to `.git/**`, `.gitattributes`, `.gitmodules`; all roles deny reading `.env*` (anywhere on disk), `/proc`, `~/.ssh`, `~/.claude`, `~/.npmrc`, `~/.git-credentials`, `.git/config` |
+
+**Confinement of the read-only roles:** with the bare tool names an agent read a file of another folder. With `Read(./**)`, which
+Read, Grep and Glob follow, an absolute path, `../`, a junction and the main checkout were all denied. The CLI also expands any
+`@path` in the prompt by itself, with no tool call, so these roles run with `CLAUDE_CODE_DISABLE_ATTACHMENTS=1`: against a local
+fake server, three fake files (one inside, two outside the worktree) were in the request without it and none with it; the text of
+the mention stays. Both probes ran on Claude Code 2.1.335, Windows; repeat them after a major CLI update. The dev keeps the bare
+tools, because its shell already reads outside. `knowledge` runs in the folder where you started `orch`, so it reads only there.
 
 **Known limit:** a `Bash` allowlist/denylist is a weak barrier (alternative commands
 can bypass a pattern). The strong barriers are: a worktree without `.env` (ignored files
