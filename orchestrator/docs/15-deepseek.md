@@ -4,7 +4,7 @@ Status: wired and tested with a simulated environment. **No real call was made**
 Why it exists: the Claude plan limit stops tickets midway, and the read-only roles do not need the subscription.
 
 DeepSeek has an Anthropic-compatible endpoint, so the executor runs the same `claude -p`. What changes in that process is
-the model, the read permission and four variables (endpoint, key, attachments off, auto memory off). Code: `src/deepseek.ts`.
+the model and three variables (endpoint, key, auto memory off). Code: `src/deepseek.ts`.
 
 ## Variables
 
@@ -22,14 +22,10 @@ the model, the read permission and four variables (endpoint, key, attachments of
 - A bad config fails in `preflight`, before a worktree exists, and again on every call.
 - Of the agent and test processes of a ticket, only the `claude` of a routed role gets the key; `minimalEnv`, which also runs the
   repo's tests, never has it. The orchestrator itself loads `.env`, so the git, gh and gitleaks it starts inherit the variable.
-- A routed call may read only its worktree (`Read(./**)`, which Read, Grep and Glob follow). With the bare tools, an agent read a
-  file of another folder. With the rule, an absolute path, `../`, a junction and the main checkout were all denied
-  (Claude Code 2.1.335, Windows, on the subscription). The roles that stay on Claude keep the bare tools.
-- `CLAUDE_CODE_DISABLE_ATTACHMENTS=1`: the CLI expands any `@path` in the prompt by itself, with no tool call, so the rule above
-  does not stop it. Against a local fake server, three fake files (one inside, two outside the worktree) were in the request
-  without the variable and none with it. The text of the mention stays.
-- `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` keeps the CLI's auto memory out. In the same probe no `CLAUDE.md` (user, parent or repo),
-  memory, key, email or account id was in the body; without the variable it was not tried.
+- A routed call reads only its worktree, by tool or by `@path`, like every role without a shell (evidence in
+  [01-executor.md](01-executor.md)).
+- `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` keeps the CLI's auto memory out. Against a local fake server the CLI loaded no `CLAUDE.md`
+  (user, parent or repo) and no memory, key, email or account id was in the body; without the variable it was not tried.
 - Every role is denied `Read(//**/.env*)` and `Read(//proc/**)`. The older `Read(**/.env*)` covers only the cwd: an agent with
   that rule alone read a fake `.env` in another folder by absolute path (Claude Code 2.1.335, Windows). With the new rule,
   Read, Grep and Glob were all denied. The `/proc` rule was not exercised on Linux.
@@ -55,12 +51,13 @@ the model, the read permission and four variables (endpoint, key, attachments of
 ## Turn it on
 
 1. Load credit, fill in the five variables in `.env` with `DEEPSEEK_ROLES=reviewer` and one repo of your own.
-2. Make one real reviewer call. If it fails with a 400, try `MAX_THINKING_TOKENS=0` in the variables `src/deepseek.ts`
+2. Repeat the two read probes of [01-executor.md](01-executor.md) if the CLI is not 2.1.335 on Windows.
+3. Make one real reviewer call. If it fails with a 400, try `MAX_THINKING_TOKENS=0` in the variables `src/deepseek.ts`
    injects (not verified).
-3. Run `npm run eval:review -- --models <reviewer model> --reps 3` with `DEEPSEEK_ROLES` empty, then again with
+4. Run `npm run eval:review -- --models <reviewer model> --reps 3` with `DEEPSEEK_ROLES` empty, then again with
    `DEEPSEEK_ROLES=reviewer,qa` and `DEEPSEEK_REPOS` pointing to the temp folder. In the second run `--models` is only a label.
    Remove the temp folder from `DEEPSEEK_REPOS` afterwards.
-4. Keep it on only if the score matches the current model, with the CEO's ok.
+5. Keep it on only if the score matches the current model, with the CEO's ok.
 
 ## Turn it off
 

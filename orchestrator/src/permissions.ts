@@ -5,6 +5,8 @@ import { DEFAULT_TEST } from "./commands.ts";
 const sh = (...patterns: string[]) => patterns.map((p) => `${SHELL}(${p})`);
 
 const READ_ONLY = ["Read", "Grep", "Glob"];
+// Grep and Glob follow the Read rule. The bare tool names would allow the whole disk.
+const READ_HERE = ["Read(./**)"];
 // `**/` only covers the cwd; `//` anchors at the disk root (any drive), which is what protects the orchestrator's own .env.
 // /proc holds the environment of the running process, where the key of a routed call lives.
 const SECRETS = [
@@ -20,15 +22,15 @@ const GIT_INTERNALS = [
 // tools = built-in tools available; allow = auto-approved; deny = always denied.
 // Bash with an allowlist is inherently weak: the real barrier is a worktree without .env + an env without credentials.
 export const PERMISSIONS: Record<Role, { tools: string[]; allow: string[]; deny: string[] }> = {
-  triage: { tools: READ_ONLY, allow: READ_ONLY, deny: SECRETS },
-  discovery: { tools: READ_ONLY, allow: READ_ONLY, deny: SECRETS },
-  planner: { tools: READ_ONLY, allow: READ_ONLY, deny: SECRETS },
-  reviewer: { tools: READ_ONLY, allow: READ_ONLY, deny: SECRETS },
-  design: { tools: READ_ONLY, allow: READ_ONLY, deny: SECRETS },
-  qa: { tools: READ_ONLY, allow: READ_ONLY, deny: SECRETS },
-  devops: { tools: READ_ONLY, allow: READ_ONLY, deny: SECRETS },
-  knowledge: { tools: READ_ONLY, allow: READ_ONLY, deny: SECRETS },
-  docs: { tools: READ_ONLY, allow: READ_ONLY, deny: SECRETS },
+  triage: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
+  discovery: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
+  planner: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
+  reviewer: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
+  design: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
+  qa: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
+  devops: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
+  knowledge: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
+  docs: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
   dev: {
     tools: [...READ_ONLY, "Write", "Edit", SHELL],
     allow: [
@@ -47,8 +49,7 @@ export const PERMISSIONS: Record<Role, { tools: string[]; allow: string[]; deny:
 
 // `test` is the repo's own test command or commands (from .orchestrator.json); the dev may run exactly those.
 // `base` is the ticket's base commit: the dev may squash its own commits back to it (to drop a secret from history), never past it.
-// `confined` replaces the bare read tools, which are allowed on the whole disk, with a rule that Read, Grep and Glob all follow.
-export function permissionArgs(role: Role, test: string | string[] = DEFAULT_TEST, base?: string, confined = false): string[] {
+export function permissionArgs(role: Role, test: string | string[] = DEFAULT_TEST, base?: string): string[] {
   const p = PERMISSIONS[role];
   const cmds = [test].flat();
   // The exact command, plus the command with arguments: a bare `npm test*` (no space) would also allow `npm testx`.
@@ -57,7 +58,7 @@ export function permissionArgs(role: Role, test: string | string[] = DEFAULT_TES
   return [
     "--permission-mode", "dontAsk",
     "--tools", p.tools.join(","),
-    "--allowedTools", ...(confined ? ["Read(./**)"] : allow),
+    "--allowedTools", ...allow,
     "--disallowedTools", ...p.deny,
   ];
 }

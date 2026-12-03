@@ -6,7 +6,7 @@ import { minimalEnv, PERMISSIONS, SHELL } from "../src/guardrails.ts";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claudeArgs, loadPrompt, NodeFailure, parseOutput, TransientFailure, withRetry } from "../src/run-agent.ts";
+import { claudeArgs, claudeCall, loadPrompt, NodeFailure, parseOutput, TransientFailure, withRetry } from "../src/run-agent.ts";
 
 const schema = z.object({ ok: z.boolean() });
 const env = { MODEL_DEFAULT: "m-x", EFFORT_DEFAULT: "medium", TURNS_DEFAULT: "8", TURNS_QA: "4", MODEL_QA: "m-qa" };
@@ -30,6 +30,18 @@ test("dev has no git push, rm -r or .env reading", () => {
 
 test("every role is denied .env files anywhere on disk and the process environment on Linux", () => {
   for (const [role, p] of Object.entries(PERMISSIONS)) for (const rule of ["Read(//**/.env*)", "Read(//proc/**)"]) assert.ok(p.deny.includes(rule), role);
+});
+
+test("a role without a shell reads only its own folder: no unscoped read tool and no file attached from an @path", () => {
+  for (const role of Object.keys(PERMISSIONS) as (keyof typeof PERMISSIONS)[]) {
+    const call = claudeCall({ role, schema }, "sys", null, env);
+    const allowed = call.args.slice(call.args.indexOf("--allowedTools") + 1, call.args.indexOf("--disallowedTools"));
+    if (role === "dev") assert.ok(allowed.includes("Read") && !("CLAUDE_CODE_DISABLE_ATTACHMENTS" in call.env));
+    else {
+      assert.deepEqual(allowed, ["Read(./**)"], role);
+      assert.equal(call.env.CLAUDE_CODE_DISABLE_ATTACHMENTS, "1", role);
+    }
+  }
 });
 
 test("model, effort and turns come only from the environment; per-role override", () => {

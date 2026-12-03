@@ -5,7 +5,7 @@ import { z } from "zod";
 import { NodeFailure } from "./node-failure.ts";
 import { dailyCapReached, recordUsage } from "./daily-cap.ts";
 import { type DeepSeek, deepseekFor } from "./deepseek.ts";
-import { minimalEnv, readEnv, permissionArgs, tokens, NODE_TIMEOUT_MS, type Role } from "./guardrails.ts";
+import { minimalEnv, PERMISSIONS, readEnv, permissionArgs, SHELL, tokens, NODE_TIMEOUT_MS, type Role } from "./guardrails.ts";
 
 export type Usage = {
   tokens_in: number;
@@ -70,9 +70,7 @@ const jsonSchema = (s: z.ZodType) => ({ ...z.toJSONSchema(s), $schema: undefined
 
 // --max-turns counts the StructuredOutput turn of --json-schema, hence the +1.
 // No --bare (it ignores the subscription login); the context is trimmed by the other flags.
-export function claudeArgs(
-  req: Pick<Req<unknown>, "role" | "schema" | "test" | "base">, system: string, env = process.env, confined = false,
-): string[] {
+export function claudeArgs(req: Pick<Req<unknown>, "role" | "schema" | "test" | "base">, system: string, env = process.env): string[] {
   return [
     "-p",
     "--model", readEnv("MODEL", req.role, env),
@@ -85,16 +83,18 @@ export function claudeArgs(
     "--strict-mcp-config",
     "--disable-slash-commands",
     "--no-session-persistence",
-    ...permissionArgs(req.role, req.test, req.base, confined),
+    ...permissionArgs(req.role, req.test, req.base),
   ];
 }
 
 // The key is added here and not in minimalEnv, which also runs the repo's own tests.
-// What a routed call reads goes to a third party, so it is confined to the repo that was checked.
+// The CLI attaches any @path in the prompt, also outside the cwd and without a tool call, so the Read rule alone does not confine a role.
 export function claudeCall(req: Parameters<typeof claudeArgs>[0], system: string, ds: DeepSeek | null, env: NodeJS.ProcessEnv = process.env) {
   return {
-    args: claudeArgs(req, system, ds ? { ...env, [`MODEL_${req.role.toUpperCase()}`]: ds.model } : env, ds !== null),
-    env: { ...minimalEnv(req.role, env), ...ds?.env },
+    args: claudeArgs(req, system, ds ? { ...env, [`MODEL_${req.role.toUpperCase()}`]: ds.model } : env),
+    env: {
+      ...minimalEnv(req.role, env), ...(PERMISSIONS[req.role].tools.includes(SHELL) ? {} : { CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" }), ...ds?.env,
+    },
   };
 }
 
