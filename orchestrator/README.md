@@ -29,6 +29,7 @@ config key.
 
 ## Detail docs
 
-- [docs/11-reference.md](docs/11-reference.md): commands, env vars, per-repo config, current graph
+- [docs/11-reference.md](docs/11-reference.md): commands, env vars, per-repo config
+- [docs/14-graph.md](docs/14-graph.md): current graph
 - [docs/12-operations.md](docs/12-operations.md): deploy, watch, webcheck, project docs, defenses, limits
 - [docs/README.md](docs/README.md): index of the phase docs 01 to 10 (design, measurements, hardening)
