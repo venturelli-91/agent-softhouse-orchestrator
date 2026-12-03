@@ -5,8 +5,10 @@ import { DEFAULT_TEST } from "./commands.ts";
 const sh = (...patterns: string[]) => patterns.map((p) => `${SHELL}(${p})`);
 
 const READ_ONLY = ["Read", "Grep", "Glob"];
+// `**/` only covers the cwd; `//` anchors at the disk root (any drive), which is what protects the orchestrator's own .env.
+// /proc holds the environment of the running process, where the key of a routed call lives.
 const SECRETS = [
-  "Read(**/.env*)", "Edit(**/.env*)", "Write(**/.env*)",
+  "Read(**/.env*)", "Edit(**/.env*)", "Write(**/.env*)", "Read(//**/.env*)", "Read(//proc/**)",
   "Read(~/.ssh/**)", "Read(~/.claude/**)", "Read(~/.npmrc)", "Read(~/.git-credentials)", "Read(**/.git/config)",
 ];
 // Git hooks, filters and fsmonitor run code: the dev must not write to them.
@@ -45,7 +47,8 @@ export const PERMISSIONS: Record<Role, { tools: string[]; allow: string[]; deny:
 
 // `test` is the repo's own test command or commands (from .orchestrator.json); the dev may run exactly those.
 // `base` is the ticket's base commit: the dev may squash its own commits back to it (to drop a secret from history), never past it.
-export function permissionArgs(role: Role, test: string | string[] = DEFAULT_TEST, base?: string): string[] {
+// `confined` replaces the bare read tools, which are allowed on the whole disk, with a rule that Read, Grep and Glob all follow.
+export function permissionArgs(role: Role, test: string | string[] = DEFAULT_TEST, base?: string, confined = false): string[] {
   const p = PERMISSIONS[role];
   const cmds = [test].flat();
   // The exact command, plus the command with arguments: a bare `npm test*` (no space) would also allow `npm testx`.
@@ -54,7 +57,7 @@ export function permissionArgs(role: Role, test: string | string[] = DEFAULT_TES
   return [
     "--permission-mode", "dontAsk",
     "--tools", p.tools.join(","),
-    "--allowedTools", ...allow,
+    "--allowedTools", ...(confined ? ["Read(./**)"] : allow),
     "--disallowedTools", ...p.deny,
   ];
 }

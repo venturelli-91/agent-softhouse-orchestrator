@@ -1,6 +1,6 @@
 # Operations: deploy, watch, probe, webcheck
 
-Commands and variables are in [11-reference.md](11-reference.md).
+Commands and variables are in [11-reference.md](11-reference.md); turning DeepSeek on and off is in [15-deepseek.md](15-deepseek.md).
 
 ## Two loops (pre and post production)
 

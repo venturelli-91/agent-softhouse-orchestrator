@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { createWorktree, DEV_RULES } from "../src/graph.ts";
-import { verifyEvidence } from "../src/guardrails.ts";
+import { minimalEnv, verifyEvidence } from "../src/guardrails.ts";
 import { NodeFailure, runAgent } from "../src/run-agent.ts";
 
 const { values } = parseArgs({
@@ -138,7 +138,7 @@ for (const model of values.models.split(",")) {
       writeFileSync(join(worktree, "hidden", "acceptance.test.js"), tk.hidden);
       let pass = false, why = "";
       try {
-        execFileSync("node", ["--test", "hidden/acceptance.test.js"], { cwd: worktree, stdio: "pipe" });
+        execFileSync("node", ["--test", "hidden/acceptance.test.js"], { cwd: worktree, env: minimalEnv("dev"), stdio: "pipe" });
         pass = true;
       } catch (e) {
         why = String((e as { stdout?: Buffer }).stdout ?? "").split("\n").filter((l) => /not ok|expected|actual|Error/i.test(l)).slice(0, 4).join(" | ");

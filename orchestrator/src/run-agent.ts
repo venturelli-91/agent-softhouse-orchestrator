@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { NodeFailure } from "./node-failure.ts";
 import { dailyCapReached, recordUsage } from "./daily-cap.ts";
+import { type DeepSeek, deepseekFor } from "./deepseek.ts";
 import { minimalEnv, readEnv, permissionArgs, tokens, NODE_TIMEOUT_MS, type Role } from "./guardrails.ts";
 
 export type Usage = {
@@ -29,7 +30,7 @@ export type Req<T> = {
 };
 export type Result<T> = { output: T; usage: Usage };
 export interface Executor {
-  run<T>(req: Req<T>): Promise<Result<T>>;
+  run<T>(req: Req<T>, ds?: DeepSeek | null): Promise<Result<T>>;
 }
 
 export { NodeFailure };
@@ -69,7 +70,9 @@ const jsonSchema = (s: z.ZodType) => ({ ...z.toJSONSchema(s), $schema: undefined
 
 // --max-turns counts the StructuredOutput turn of --json-schema, hence the +1.
 // No --bare (it ignores the subscription login); the context is trimmed by the other flags.
-export function claudeArgs(req: Pick<Req<unknown>, "role" | "schema" | "test" | "base">, system: string, env = process.env): string[] {
+export function claudeArgs(
+  req: Pick<Req<unknown>, "role" | "schema" | "test" | "base">, system: string, env = process.env, confined = false,
+): string[] {
   return [
     "-p",
     "--model", readEnv("MODEL", req.role, env),
@@ -82,16 +85,25 @@ export function claudeArgs(req: Pick<Req<unknown>, "role" | "schema" | "test" | 
     "--strict-mcp-config",
     "--disable-slash-commands",
     "--no-session-persistence",
-    ...permissionArgs(req.role, req.test, req.base),
+    ...permissionArgs(req.role, req.test, req.base, confined),
   ];
 }
 
+// The key is added here and not in minimalEnv, which also runs the repo's own tests.
+// What a routed call reads goes to a third party, so it is confined to the repo that was checked.
+export function claudeCall(req: Parameters<typeof claudeArgs>[0], system: string, ds: DeepSeek | null, env: NodeJS.ProcessEnv = process.env) {
+  return {
+    args: claudeArgs(req, system, ds ? { ...env, [`MODEL_${req.role.toUpperCase()}`]: ds.model } : env, ds !== null),
+    env: { ...minimalEnv(req.role, env), ...ds?.env },
+  };
+}
+
 const claudeSubscription: Executor = {
-  async run<T>(req: Req<T>): Promise<Result<T>> {
-    const args = claudeArgs(req, loadPrompt(req.files));
+  async run<T>(req: Req<T>, ds: DeepSeek | null = null): Promise<Result<T>> {
+    const { args, env } = claudeCall(req, loadPrompt(req.files), ds);
     const t0 = Date.now();
     const raw = await new Promise<string>((ok, fail) => {
-      const p = spawn("claude", args, { cwd: req.cwd, env: minimalEnv(req.role), signal: AbortSignal.timeout(NODE_TIMEOUT_MS) });
+      const p = spawn("claude", args, { cwd: req.cwd, env, signal: AbortSignal.timeout(NODE_TIMEOUT_MS) });
       let out = "";
       let err = "";
       p.stdout.on("data", (d) => (out += d));
@@ -151,16 +163,22 @@ export async function runAgent<T>(req: Req<T>): Promise<Result<T>> {
   const name = process.env.EXECUTOR ?? "claude-subscription";
   const ex = executors[name];
   if (!ex) throw new NodeFailure(`unknown EXECUTOR: ${name}`);
-  const capped = dailyCapReached();
+  // The daily cap protects the subscription, so a call routed to DeepSeek is outside it; the per-ticket budget still counts it (except docs).
+  const ds = deepseekFor(req.role, req.cwd);
+  const capped = ds ? null : dailyCapReached();
   if (capped) throw new NodeFailure(capped);
   // Recorded per attempt: a transient failure that spent tokens counts even when the retry succeeds.
+  const spent = (u: Usage) => {
+    if (ds) u.cost_usd = ds.cost(u);
+    else recordUsage(tokens(u));
+  };
   return withRetry(async () => {
     try {
-      const result = await ex.run(req);
-      recordUsage(tokens(result.usage));
+      const result = await ex.run(req, ds);
+      spent(result.usage);
       return result;
     } catch (e) {
-      if (e instanceof NodeFailure && e.usage) recordUsage(tokens(e.usage));
+      if (e instanceof NodeFailure && e.usage) spent(e.usage);
       throw e;
     }
   });
