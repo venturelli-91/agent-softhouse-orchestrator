@@ -39,7 +39,8 @@ export function deepseekConfig(env: Env = process.env): (DeepSeek & { roles: str
   return {
     roles, model,
     repos: list(env.DEEPSEEK_REPOS, delimiter).map(folder),
-    env: { ANTHROPIC_BASE_URL: "https://api.deepseek.com/anthropic", ANTHROPIC_AUTH_TOKEN: key },
+    // The auto memory of the CLI may mention other projects.
+    env: { ANTHROPIC_BASE_URL: "https://api.deepseek.com/anthropic", ANTHROPIC_AUTH_TOKEN: key, CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" },
     cost: (u) => (u.cache_read * hit + (u.tokens_in + u.cache_create) * miss + u.tokens_out * out) / 1e6,
   };
 }

@@ -70,7 +70,9 @@ const jsonSchema = (s: z.ZodType) => ({ ...z.toJSONSchema(s), $schema: undefined
 
 // --max-turns counts the StructuredOutput turn of --json-schema, hence the +1.
 // No --bare (it ignores the subscription login); the context is trimmed by the other flags.
-export function claudeArgs(req: Pick<Req<unknown>, "role" | "schema" | "test" | "base">, system: string, env = process.env): string[] {
+export function claudeArgs(
+  req: Pick<Req<unknown>, "role" | "schema" | "test" | "base">, system: string, env = process.env, confined = false,
+): string[] {
   return [
     "-p",
     "--model", readEnv("MODEL", req.role, env),
@@ -83,14 +85,15 @@ export function claudeArgs(req: Pick<Req<unknown>, "role" | "schema" | "test" | 
     "--strict-mcp-config",
     "--disable-slash-commands",
     "--no-session-persistence",
-    ...permissionArgs(req.role, req.test, req.base),
+    ...permissionArgs(req.role, req.test, req.base, confined),
   ];
 }
 
 // The key is added here and not in minimalEnv, which also runs the repo's own tests.
+// What a routed call reads goes to a third party, so it is confined to the repo that was checked.
 export function claudeCall(req: Parameters<typeof claudeArgs>[0], system: string, ds: DeepSeek | null, env: NodeJS.ProcessEnv = process.env) {
   return {
-    args: claudeArgs(req, system, ds ? { ...env, [`MODEL_${req.role.toUpperCase()}`]: ds.model } : env),
+    args: claudeArgs(req, system, ds ? { ...env, [`MODEL_${req.role.toUpperCase()}`]: ds.model } : env, ds !== null),
     env: { ...minimalEnv(req.role, env), ...ds?.env },
   };
 }
@@ -160,7 +163,7 @@ export async function runAgent<T>(req: Req<T>): Promise<Result<T>> {
   const name = process.env.EXECUTOR ?? "claude-subscription";
   const ex = executors[name];
   if (!ex) throw new NodeFailure(`unknown EXECUTOR: ${name}`);
-  // The daily cap protects the subscription, so a call routed to DeepSeek is outside it; the per-ticket budget still counts it.
+  // The daily cap protects the subscription, so a call routed to DeepSeek is outside it; the per-ticket budget still counts it (except docs).
   const ds = deepseekFor(req.role, req.cwd);
   const capped = ds ? null : dailyCapReached();
   if (capped) throw new NodeFailure(capped);

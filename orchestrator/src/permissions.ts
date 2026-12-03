@@ -47,7 +47,8 @@ export const PERMISSIONS: Record<Role, { tools: string[]; allow: string[]; deny:
 
 // `test` is the repo's own test command or commands (from .orchestrator.json); the dev may run exactly those.
 // `base` is the ticket's base commit: the dev may squash its own commits back to it (to drop a secret from history), never past it.
-export function permissionArgs(role: Role, test: string | string[] = DEFAULT_TEST, base?: string): string[] {
+// `confined` replaces the bare read tools, which are allowed on the whole disk, with a rule that Read, Grep and Glob all follow.
+export function permissionArgs(role: Role, test: string | string[] = DEFAULT_TEST, base?: string, confined = false): string[] {
   const p = PERMISSIONS[role];
   const cmds = [test].flat();
   // The exact command, plus the command with arguments: a bare `npm test*` (no space) would also allow `npm testx`.
@@ -56,7 +57,7 @@ export function permissionArgs(role: Role, test: string | string[] = DEFAULT_TES
   return [
     "--permission-mode", "dontAsk",
     "--tools", p.tools.join(","),
-    "--allowedTools", ...allow,
+    "--allowedTools", ...(confined ? ["Read(./**)"] : allow),
     "--disallowedTools", ...p.deny,
   ];
 }
