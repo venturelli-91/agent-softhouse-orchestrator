@@ -19,36 +19,34 @@ graph TD;
 	discovery(discovery)
 	planner(planner)
 	dev(dev)
-	docs_pre(docs_pre)
 	reviewer(reviewer)
 	design(design)
 	qa(qa)
 	webcheck(webcheck)
 	load(load)
+	secrets(secrets)
 	publish(publish)
 	ceo_approval(ceo_approval)
 	merge_pr(merge_pr)
 	deploy(deploy)
 	verify_deploy(verify_deploy)
+	docs_pre(docs_pre)
 	__end__([<p>__end__</p>]):::last
 	__start__ --> triage;
-	docs_pre --> reviewer;
+	docs_pre --> secrets;
 	triage -.-> dev;
 	triage -.-> discovery;
 	triage -.-> planner;
-	discovery -.-> planner;
-	deploy -.-> verify_deploy;
-	deploy -.-> ceo_approval;
-	deploy -.-> __end__;
-	verify_deploy -.-> ceo_approval;
-	verify_deploy -.-> __end__;
-	discovery -.-> ceo_approval;
 	triage -.-> ceo_approval;
+	discovery -.-> planner;
+	discovery -.-> ceo_approval;
 	planner -.-> dev;
 	planner -.-> ceo_approval;
 	dev -.-> docs_pre;
-	dev -.-> dev;
 	dev -.-> ceo_approval;
+	secrets -.-> reviewer;
+	secrets -.-> dev;
+	secrets -.-> ceo_approval;
 	reviewer -.-> design;
 	reviewer -.-> qa;
 	reviewer -.-> dev;
@@ -71,6 +69,7 @@ graph TD;
 	ceo_approval -.-> discovery;
 	ceo_approval -.-> planner;
 	ceo_approval -.-> dev;
+	ceo_approval -.-> secrets;
 	ceo_approval -.-> reviewer;
 	ceo_approval -.-> design;
 	ceo_approval -.-> qa;
@@ -83,6 +82,12 @@ graph TD;
 	merge_pr -.-> deploy;
 	merge_pr -.-> dev;
 	merge_pr -.-> ceo_approval;
+	deploy -.-> verify_deploy;
+	deploy -.-> ceo_approval;
+	deploy -.-> __end__;
+	verify_deploy -.-> ceo_approval;
+	verify_deploy -.-> __end__;
+	dev -.-> dev;
 	classDef default fill:#f2f0ff,line-height:1.2;
 	classDef first fill-opacity:0;
 	classDef last fill:#bfb6fc;
