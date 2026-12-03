@@ -8,7 +8,7 @@ export const workRoot = (env: NodeJS.ProcessEnv = process.env) => env.ORCH_WORK 
 const ledger = (env: NodeJS.ProcessEnv) => join(orchHome(env), "usage.jsonl");
 const DAY_MS = 86_400_000;
 
-// TOKEN_CAP_DAILY is a rolling 24h cap over every agent call, across tickets and repos. Unset = no cap, no ledger.
+// TOKEN_CAP_DAILY is a rolling 24h cap over every agent call on the subscription, across tickets and repos. Unset = no cap, no ledger.
 // ponytail: a failed call counts only when the CLI reports its usage (a timeout does not), and the call that crosses the cap
 // is not stopped; add a pre-estimate if that matters.
 export function usedToday(env: NodeJS.ProcessEnv = process.env, now = Date.now()): number {
