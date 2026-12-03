@@ -53,4 +53,4 @@ Topics that genuinely do not apply (for example UI design in a backend-only serv
 
 ## With the `orch` CLI
 
-List every file of the docs map in `project_docs` of `.orchestrator.json`. The `docs_pre` node then updates them on the ticket's branch before review, from the evidence in the run. A new file (a split, a new topic) must be added to `project_docs` in the same PR, because `docs_pre` only edits files it is shown.
+List every file of the docs map in `project_docs` of `.orchestrator.json` (up to 30 paths). The `docs_pre` node then updates them on the ticket's branch before review, from the evidence in the run. A new file (a split, a new topic) must be added to `project_docs` in the same PR, because `docs_pre` only edits files it is shown.
