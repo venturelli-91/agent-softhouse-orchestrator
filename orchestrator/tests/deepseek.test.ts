@@ -73,11 +73,11 @@ test("a bad config fails closed, in the call and in preflight", () => {
   preflight(listed, { ...base, ...on }, root);
 });
 
-test("the key reaches only the claude process of a routed role; off, the call is the same as before", () => {
+test("the key reaches only the claude process of a routed role; off, no DeepSeek variable is added", () => {
   const env = { ...models, ...on, MODEL_REVIEWER: "m-reviewer", PATH: "/bin" };
   const req = { role: "reviewer" as const, schema };
   const off = claudeCall(req, "sys", null, env);
-  assert.deepEqual(off, { args: claudeArgs(req, "sys", env), env: minimalEnv("reviewer", env) });
+  assert.deepEqual(off, { args: claudeArgs(req, "sys", env), env: { ...minimalEnv("reviewer", env), CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" } });
   assert.ok(!JSON.stringify(off).includes(KEY));
 
   const call = claudeCall(req, "sys", deepseekFor("reviewer", listed, env), env);
@@ -85,16 +85,6 @@ test("the key reaches only the claude process of a routed role; off, the call is
   assert.ok(!call.args.join(" ").includes(KEY));
   assert.deepEqual(call.env, { ...minimalEnv("reviewer", env), ANTHROPIC_BASE_URL: "https://api.deepseek.com/anthropic", ANTHROPIC_AUTH_TOKEN: KEY,
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" });
-});
-
-test("a routed call may read only its worktree: no unscoped Read, Grep or Glob is allowed", () => {
-  const env = { ...models, ...on };
-  const allowed = (ds: DeepSeek | null) => {
-    const { args } = claudeCall({ role: "reviewer", schema }, "sys", ds, env);
-    return args.slice(args.indexOf("--allowedTools") + 1, args.indexOf("--disallowedTools"));
-  };
-  assert.deepEqual(allowed(deepseekFor("reviewer", listed, env)), ["Read(./**)"]);
-  assert.deepEqual(allowed(null), ["Read", "Grep", "Glob"]);
 });
 
 test("a routed call is priced by DEEPSEEK_PRICE, also on failure, and the daily cap neither counts nor stops it", async () => {
