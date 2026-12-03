@@ -42,11 +42,12 @@ Run this chain, in order, using the Agent tool to invoke each subagent:
    After gate 1, `tech-lead` writes the **backlog** in `docs/backlog.md`: an ordered list
    where each line is one ready `orch run "<request>"`, with its acceptance criteria and
    the block it touches. A line must fit in at most 8 small tasks (the graph's `split`
-   limit); a larger one is two lines. Greenfield line 1 is the **walking skeleton**:
-   scaffold, one passing test, a health endpoint, the deploy config, the commands that
-   build and serve it in production mode with its local URL (noted in
-   `docs/architecture/` for the `prodsim` stage), and one line in the project's
-   `CLAUDE.md` pointing to `docs/architecture/` and `docs/code-standards.md`.
+   limit); a larger one is two lines. Greenfield line 1 is the **walking skeleton**, the
+   only line that runs through `/ticket` (`orch run` refuses a repo whose tests do not
+   pass yet): scaffold with its lockfile, one passing test, a health endpoint, the deploy
+   config, the `test` command (and `install` when the stack needs it) in
+   `.orchestrator.json`, and the commands that build and serve it in production mode with
+   its local URL (noted in `docs/architecture/` for the `prodsim` stage).
 
    **CEO gate 2.** Present the backlog and stop until the CEO approves it.
 4. **`knowledge-manager`** — create or update the project's mandatory docs from steps
@@ -54,7 +55,11 @@ Run this chain, in order, using the Agent tool to invoke each subagent:
    tests plan, code standards, checklist, backlog, non-technical and technical
    communication, AI usage, AI errors and STAR stories. Max. 150 lines per file. It
    never changes a backlog line the CEO approved at gate 2; a needed change goes back to
-   the CEO.
+   the CEO. Greenfield or existing, it also adds one line near the top of the project's
+   `CLAUDE.md` (created when there is none) pointing to `docs/architecture/` and
+   `docs/code-standards.md`: that line is how the `orch` dev finds them. When an
+   uncommitted `.claude/CLAUDE.md` exists, `orch` reads that file instead, so the line
+   goes there too.
 
 At the end, present to the CEO:
 - the briefing,
@@ -64,13 +69,19 @@ At the end, present to the CEO:
 - any pending decision that still needs approval before running `/ticket`,
 - the `project_docs` list for `.orchestrator.json`: every file of the docs map, up to 30;
   over 30, leave out finished or frozen docs and say which,
-- the commands to execute the backlog with `orch`: `git init` and a first commit when
-  the repo has none; when `.orchestrator.json` is missing, `orch setup <repo>` (or
-  `orch init` if `orchestrator/` is already there), the `project_docs` list pasted into
-  it and a commit of `orchestrator/` and `.orchestrator.json`; then
-  `orch demand new "<idea>"`, one `orch demand ask <id> "<question>" --owner CEO` per
-  pending decision, and, for each backlog line in order and one at a time,
-  `orch run --demand <id> "<line>"`.
+- the commands to execute the backlog with `orch`, in this order:
+  1. `git init` and a first commit, when the repo has none;
+  2. `orch setup <repo>` (or `orch init` if `orchestrator/` is already there), when
+     `.orchestrator.json` is missing;
+  3. in every case, the `project_docs` list pasted into `.orchestrator.json`, then a
+     commit of everything the kickoff wrote: `docs/`, `CLAUDE.md`, `.orchestrator.json`
+     and `orchestrator/` when new. Tickets branch from the last commit, so the dev does
+     not see an uncommitted doc, and `orch run` does not warn about untracked files;
+  4. greenfield only: `/ticket "<line 1>"`, merged by the CEO before line 2;
+  5. `orch demand new "<idea>"` and one `orch demand ask <id> "<question>" --owner CEO`
+     per pending decision;
+  6. for each remaining backlog line, in order and one at a time,
+     `orch run --demand <id> "<line>"`.
 
 Do not implement anything at this stage — the goal is to leave with tickets ready for
 `/ticket <id-or-description>` or `orch run`.
