@@ -53,7 +53,8 @@ Deliberately discarded:
 - `ANTHROPIC_*` is not "removed": the subprocess env is a **whitelist** (`PATH`,
   `USERPROFILE`, `APPDATA`, ...), so nothing outside it reaches `claude`. The
   subscription login is still findable via `USERPROFILE`/`APPDATA`. The one exception is a role routed to DeepSeek
-  ([15-deepseek.md](15-deepseek.md)): its `claude` process gets `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN`.
+  ([15-deepseek.md](15-deepseek.md)): its `claude` process also gets the endpoint, the key and
+  two `CLAUDE_CODE_DISABLE_*` variables, and may read only its worktree.
 
 ## Permission table
 

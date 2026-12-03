@@ -84,7 +84,7 @@ test("the key reaches only the claude process of a routed role; off, the call is
   assert.equal(call.args[call.args.indexOf("--model") + 1], "ds-x");
   assert.ok(!call.args.join(" ").includes(KEY));
   assert.deepEqual(call.env, { ...minimalEnv("reviewer", env), ANTHROPIC_BASE_URL: "https://api.deepseek.com/anthropic", ANTHROPIC_AUTH_TOKEN: KEY,
-    CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" });
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" });
 });
 
 test("a routed call may read only its worktree: no unscoped Read, Grep or Glob is allowed", () => {

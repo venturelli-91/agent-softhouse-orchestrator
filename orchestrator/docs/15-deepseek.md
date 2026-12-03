@@ -3,8 +3,8 @@
 Status: wired and tested with a simulated environment. **No real call was made**: there was no credit when it was built.
 Why it exists: the Claude plan limit stops tickets midway, and the read-only roles do not need the subscription.
 
-DeepSeek has an Anthropic-compatible endpoint, so the executor runs the same `claude -p`. Only the model and two variables
-of that process change (`ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`). Code: `src/deepseek.ts`.
+DeepSeek has an Anthropic-compatible endpoint, so the executor runs the same `claude -p`. What changes in that process is
+the model, the read permission and four variables (endpoint, key, attachments off, auto memory off). Code: `src/deepseek.ts`.
 
 ## Variables
 
@@ -25,7 +25,11 @@ of that process change (`ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`). Code: `sr
 - A routed call may read only its worktree (`Read(./**)`, which Read, Grep and Glob follow). With the bare tools, an agent read a
   file of another folder. With the rule, an absolute path, `../`, a junction and the main checkout were all denied
   (Claude Code 2.1.335, Windows, on the subscription). The roles that stay on Claude keep the bare tools.
-- `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` keeps the CLI's auto memory out of a routed call (from the CLI docs, not exercised).
+- `CLAUDE_CODE_DISABLE_ATTACHMENTS=1`: the CLI expands any `@path` in the prompt by itself, with no tool call, so the rule above
+  does not stop it. Against a local fake server, three fake files (one inside, two outside the worktree) were in the request
+  without the variable and none with it. The text of the mention stays.
+- `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` keeps the CLI's auto memory out. In the same probe no `CLAUDE.md` (user, parent or repo),
+  memory, key, email or account id was in the body; without the variable it was not tried.
 - Every role is denied `Read(//**/.env*)` and `Read(//proc/**)`. The older `Read(**/.env*)` covers only the cwd: an agent with
   that rule alone read a fake `.env` in another folder by absolute path (Claude Code 2.1.335, Windows). With the new rule,
   Read, Grep and Glob were all denied. The `/proc` rule was not exercised on Linux.
@@ -40,7 +44,8 @@ of that process change (`ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`). Code: `sr
 ## Known limits
 
 - What goes to the third party: the worktree files the role reads, the diff, your request, the criteria, the dev's brief, the repo's
-  `CLAUDE.md` and playbooks. **Do not list client or company repos**, nor a repo with a client submodule.
+  `CLAUDE.md` and playbooks, the briefing, the previous summary and the discovery answers. The CLI adds the worktree path (it may
+  hold your user name), the OS version, a device id and a session id. **Do not list client or company repos**, nor a repo with a client submodule.
 - `.env` is a file of your user, and the repo's tests (code the dev wrote) run as your user. The deny rules stop the
   read tools, not a test that opens the file nor the dev's allowed git commands (`git diff --no-index`). Use a key with a small prepaid balance.
 - With reviewer and qa both routed, one third-party model gives both model verdicts, and its comments reach the dev as
