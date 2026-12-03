@@ -57,3 +57,19 @@ test("cache tokens are summed per node and in total, apart from `tokens`; an ent
   assert.deepEqual([m.nodes.triage.cache_read, m.nodes.triage.cache_create], [0, 0]);
   assert.deepEqual([m.tokens, m.cache_read, m.cache_create], [47, 307, 50]);
 });
+
+test("each node lists the distinct models that ran it; entries without a model add none", () => {
+  const by = (model?: string) => ({ ...u(1, 1, 0), model });
+  const m = ticketMetrics({
+    ...ticket,
+    history: [
+      { node: "dev", time: "t1", result: "a", ms: 1, usage: by("m-a") },
+      { node: "dev", time: "t2", result: "b", ms: 1, usage: by("m-b") },
+      { node: "dev", time: "t3", result: "c", ms: 1, usage: by("m-a") },
+      { node: "triage", time: "t4", result: "d", ms: 1, usage: by() },
+      { node: "ceo_approval", time: "t5", result: "approved", ms: 0 },
+    ],
+  });
+  assert.deepEqual(m.nodes.dev.models, ["m-a", "m-b"]);
+  assert.deepEqual([m.nodes.triage.models, m.nodes.ceo_approval.models], [[], []]);
+});

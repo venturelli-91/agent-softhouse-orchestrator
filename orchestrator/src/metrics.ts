@@ -8,15 +8,16 @@ type Summarised = { id: string; status: string; priority: string; specialty: str
 // One line per ticket, written before `orch clean` deletes its state: numbers only, never agent text.
 // `tokens` is uncached input + output; with cache_read and cache_create it adds up to the TOTAL of `report`.
 export function ticketMetrics(t: Summarised) {
-  const nodes: Record<string, { runs: number; ms: number; tokens: number; cache_read: number; cache_create: number; usd: number }> = {};
+  const nodes: Record<string, { runs: number; ms: number; tokens: number; cache_read: number; cache_create: number; usd: number; models: string[] }> = {};
   for (const h of t.history) {
-    const n = (nodes[h.node] ??= { runs: 0, ms: 0, tokens: 0, cache_read: 0, cache_create: 0, usd: 0 });
+    const n = (nodes[h.node] ??= { runs: 0, ms: 0, tokens: 0, cache_read: 0, cache_create: 0, usd: 0, models: [] });
     n.runs++;
     n.ms += h.ms;
     n.tokens += (h.usage?.tokens_in ?? 0) + (h.usage?.tokens_out ?? 0);
     n.cache_read += h.usage?.cache_read ?? 0;
     n.cache_create += h.usage?.cache_create ?? 0;
     n.usd += h.usage?.cost_usd ?? 0;
+    if (h.usage?.model && !n.models.includes(h.usage.model)) n.models.push(h.usage.model);
   }
   const sum = (k: "ms" | "tokens" | "cache_read" | "cache_create" | "usd") => Object.values(nodes).reduce((a, n) => a + n[k], 0);
   return {

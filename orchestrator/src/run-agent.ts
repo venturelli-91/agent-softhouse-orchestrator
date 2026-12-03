@@ -14,6 +14,7 @@ export type Usage = {
   cost_usd: number;
   turns: number;
   ms: number;
+  model?: string; // as the CLI reports it; several are joined with "+"
 };
 
 // The node builds the minimal context from the state; the executor only knows role + text.
@@ -128,7 +129,7 @@ export function parseOutput<T>(role: Role, raw: string, schema: z.ZodType<T>, ms
   return { output: output.data, usage: usageOf(r, ms) };
 }
 
-function usageOf(r: { usage: Record<string, number>; total_cost_usd: number; num_turns: number }, ms: number): Usage {
+function usageOf(r: { usage: Record<string, number>; modelUsage?: object; total_cost_usd: number; num_turns: number }, ms: number): Usage {
   const u = r.usage;
   return {
     tokens_in: u.input_tokens,
@@ -138,6 +139,7 @@ function usageOf(r: { usage: Record<string, number>; total_cost_usd: number; num
     cost_usd: r.total_cost_usd,
     turns: r.num_turns,
     ms,
+    model: Object.keys(r.modelUsage ?? {}).join("+") || undefined,
   };
 }
 
