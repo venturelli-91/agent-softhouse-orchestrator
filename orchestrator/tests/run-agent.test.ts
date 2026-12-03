@@ -104,6 +104,14 @@ test("valid output becomes a result with usage", () => {
   assert.equal(r.usage.cache_create, 4);
 });
 
+test("usage names the model the CLI reports, also on failure; an output without modelUsage has none", () => {
+  const usage = { ...ok, modelUsage: { "m-real": { inputTokens: 1 } } };
+  assert.equal(parseOutput("qa", JSON.stringify(usage), schema, 1).usage.model, "m-real");
+  assert.equal(parseOutput("qa", JSON.stringify(ok), schema, 1).usage.model, undefined);
+  assert.throws(() => parseOutput("qa", JSON.stringify({ ...usage, subtype: "error_max_turns" }), schema, 1),
+    (e) => e instanceof NodeFailure && e.usage?.model === "m-real");
+});
+
 test("invalid output, turn limit, error and garbage are failures", () => {
   const fails = (o: unknown) => assert.throws(() => parseOutput("qa", typeof o === "string" ? o : JSON.stringify(o), schema, 1), NodeFailure);
   fails({ ...ok, structured_output: { ok: "no" } });
