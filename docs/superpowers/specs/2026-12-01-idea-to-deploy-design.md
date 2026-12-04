@@ -1,6 +1,9 @@
 # Idea to deploy: kickoff phase + production simulation (design)
 
-Status: approved by the CEO on 2026-12-01. Ticket A (kickoff) implemented in `feat/kickoff-demand`.
+Status: approved by the CEO on 2026-12-01. Ticket A (kickoff) implemented in `feat/kickoff-demand`. 2026-12-03: the CEO
+simplified part 2 to a `webcheck` extension (optional `build` with `NODE_ENV=production`, HTTP `checks`, server log tail);
+the `prodsim` node and the `prod-tester` agent are not built. See `docs/superpowers/plans/2026-12-03-prodsim.md` and
+`orchestrator/docs/16-webcheck.md`. Section 5 is kept as the original proposal.
 
 ## 1. Intent
 
@@ -51,7 +54,7 @@ Builds on PR #65 (`DOCUMENTATION.md`, still open), using its paths instead of ne
    `CLAUDE.md`, capped at 8,000 chars, and reads the files itself in the worktree).
 7. **Execution:** `orch demand new "<idea>"`, then `orch run --demand <id> "<ticket>"` per backlog line, in order.
 
-## 5. Part 2: `prodsim` stage + `prod-tester` agent
+## 5. Part 2: `prodsim` stage + `prod-tester` agent (superseded 2026-12-03, see Status)
 
 **Where:** new graph node after `load`, before `publish`, so findings reach the dev before the CEO. Runs when the
 external config has `prodsim` and the ticket specialty serves HTTP or UI (`frontend`, `backend`, `fullstack`,
@@ -91,9 +94,9 @@ caveats (existing flow). A pass puts one line in the PR body and the approval re
 
 ## 6. Documentation (mandatory)
 
-- Each part updates, in its own PR: `orchestrator/docs/11-reference.md` (config, graph), `12-operations.md` (prodsim),
-  `TEAM.md` (new role), `.claude/commands/demand.md` (kickoff), the agent prompt `orchestrator/agents/prod-tester.md`
-  with its stub in `.claude/agents/`.
+- Each part updates, in its own PR: `orchestrator/docs/11-reference.md` (config), `.claude/commands/demand.md` (kickoff),
+  `orchestrator/docs/16-webcheck.md` (build and checks). The graph lives in `orchestrator/docs/14-graph.md`; part 2
+  adds no node or edge, and no role, so `TEAM.md` does not change.
 - Every file at most 150 lines (`DOCUMENTATION.md` rule 2).
 - **Conflict found:** `project_docs` accepts at most 10 paths, while `DOCUMENTATION.md` lists ~15 topic files. My call:
   raise the cap to 30 in the kickoff ticket; otherwise "everything documented" cannot hold under `orch`.
@@ -102,7 +105,7 @@ caveats (existing flow). A pass puts one line in the PR body and the approval re
 
 1. Merge PR #65 (it touches `demand.md`; both build on it).
 2. Ticket A: kickoff in `/demand` + `project_docs` cap.
-3. Ticket B: `prodsim` node + `prod-tester` agent (new agent: approved by the CEO in this design).
+3. Ticket B: `webcheck` build + HTTP checks (simplified by the CEO on 2026-12-03; no new node or agent).
 4. Later, only if the manual step hurts: `orch` reads `docs/backlog.md` and proposes the next ticket.
 
 ## 8. Calls made by Claude (CEO to check)

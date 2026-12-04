@@ -21,10 +21,11 @@ the real barriers are code, CLI permissions, an isolated worktree and a minimal 
 | [09-hardening.md](09-hardening.md) | retry, verified evidence, dev shell rules, rule-based watchdog, what was left out and why, defenses and limits |
 | [10-project-docs.md](10-project-docs.md) | `project_docs` (tracked repo docs) updated by the `docs_pre` node |
 | [11-reference.md](11-reference.md) | all commands, env vars, per-repo config keys |
-| [12-operations.md](12-operations.md) | deploy, watch, probe, webcheck, load |
+| [12-operations.md](12-operations.md) | deploy, watch, probe, load |
 | [13-blockers.md](13-blockers.md) | blockers found in one real session: evidence, cause, what was done |
 | [14-graph.md](14-graph.md) | current graph, generated from `src/graph.ts` |
 | [15-deepseek.md](15-deepseek.md) | optional DeepSeek routing for read-only roles: variables, limits, how to turn it on and off |
+| [16-webcheck.md](16-webcheck.md) | design review and `webcheck`: browser checks, production build, HTTP checks, server log |
 
 ## Decisions and findings (task 1)
 
