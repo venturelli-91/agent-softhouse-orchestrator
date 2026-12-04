@@ -183,7 +183,7 @@ test("a UI ticket without webcheck configured passes with a warning, and a faili
 
   knobs.calls = [];
   let n = 0;
-  setCollector(async () => [n++ === 0 ? page({ requests: [] }) : page()]);
+  setCollector(async () => ({ pages: [n++ === 0 ? page({ requests: [] }) : page()], problems: [] }));
   try {
     const g = await start("T-2", new MemorySaver(), { webcheck_cfg: WEB });
     assert.equal(paused(g.r)?.type, "approval");
