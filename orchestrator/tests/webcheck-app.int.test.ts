@@ -63,6 +63,18 @@ test("a build that dirties the tree is a finding and the tree is restored", asyn
   assert.equal(git(f.dir, "status", "--porcelain", "--untracked-files=all"), "");
 });
 
+test("a failing build that dirties the tree still restores it", async () => {
+  const f = await fixture("build-fail-dirty", [OK]);
+  await assert.rejects(f.collect("T-8"), AppFailure);
+  assert.equal(git(f.dir, "status", "--porcelain", "--untracked-files=all"), "");
+});
+
+test("ignored build output is removed after the run, so it never reaches the next evidence check", async () => {
+  const f = await fixture("build", [OK]);
+  await f.collect("T-9");
+  assert.equal(existsSync(join(f.dir, "dist")), false);
+});
+
 test("a check with the wrong status is a finding", async () => {
   const f = await fixture(undefined, [{ method: "GET", path: "/api/boom", expect_status: 200 }]);
   const { problems } = await f.collect("T-4");
@@ -76,6 +88,14 @@ test("an app that crashes on a request is a finding with its masked log tail", a
   assert.match(problems.join("\n"), /the app exited while being checked/);
   assert.match(problems.join("\n"), /crash-marker \*\*\*/);
   assert.doesNotMatch(problems.join("\n"), new RegExp(SECRET));
+});
+
+test("the crash comes first, with its log, even when every later check is unreachable", async () => {
+  const crash = { method: "GET", path: "/api/crash", expect_status: 200 };
+  const f = await fixture(undefined, Array(10).fill(crash));
+  const { problems } = await f.collect("T-10");
+  assert.match(problems[0], /^the app exited while being checked/);
+  assert.match(problems[0], /crash-marker/);
 });
 
 test("the server is stopped after the run and its raw log is removed", async () => {

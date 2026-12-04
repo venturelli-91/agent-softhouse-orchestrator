@@ -40,7 +40,8 @@ Example for a Next.js app with an API:
 
 - The build fails. The finding carries the end of its output, with the `env` values masked.
 - The build leaves files git does not ignore, such as a rewritten tracked file or output missing from `.gitignore`.
-  The worktree is restored, and the dev commits them or fixes `.gitignore`.
+  The worktree is restored, and the dev commits them or fixes `.gitignore`. The tree is restored after a failed build too,
+  and new ignored output (`dist/`, `.next/`) is removed after the run, so the next evidence check does not trip on it.
 - The app does not start or a page does not load (serve exits, no answer, page timeout).
 - A check gets another status, or a page answers 400 or more.
 - The app exits while being checked (a crash on a request).

@@ -50,15 +50,20 @@ const VITALS = () =>
 function build(cfg: WebcheckConfig, cwd: string, ctx: { id: string; sha: string }): string[] {
   const dirty = () => safeGit(cwd, "status", "--porcelain", "--untracked-files=all");
   if (dirty()) throw new NodeFailure("the worktree has uncommitted changes before the webcheck build");
+  let failed: Error | undefined;
   try {
     runPlain(cfg.build!, cwd, cfg.env, cfg.timeout_s, { ...ctx, previous: "" }, { NODE_ENV: "production" });
   } catch (e) {
-    throw new AppFailure(`build failed: ${(e as Error).message}`);
+    failed = e as Error;
   }
+  // Restored even after a failed build, so the dev never sees the build's edits as its own partial work.
   const left = dirty();
+  if (left) {
+    safeGit(cwd, "checkout", "--", ".");
+    safeGit(cwd, "clean", "-fdq");
+  }
+  if (failed) throw new AppFailure(`build failed: ${failed.message}`);
   if (!left) return [];
-  safeGit(cwd, "checkout", "--", ".");
-  safeGit(cwd, "clean", "-fdq");
   const paths = left.split("\n").slice(0, 10).map((l) => l.slice(3)).join(", ");
   return [`build left files git does not ignore: ${paths} (commit them or add them to .gitignore)`];
 }
@@ -101,7 +106,19 @@ export const playwrightCollector: Collector = async (cfg, cwd, ctx, browse) => {
     : undefined;
   // Something already answering on the port would be checked in place of this ticket's app.
   if (await answers(cfg.base_url)) throw new NodeFailure(`${cfg.base_url} already answers: refusing to check a server this run did not start`);
-  const problems = cfg.build ? build(cfg, cwd, ctx) : [];
+  // Ignored build output (.next/package.json) would fail the next evidence check, which rejects new ignored host files: removed after the run.
+  const ignored = () => new Set(safeGit(cwd, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory").split("\0").filter(Boolean));
+  const before = cfg.build ? ignored() : undefined;
+  const sweep = () => {
+    if (before) for (const p of ignored()) if (!before.has(p)) rmSync(join(cwd, p), { recursive: true, force: true, maxRetries: 5 });
+  };
+  let problems: string[];
+  try {
+    problems = cfg.build ? build(cfg, cwd, ctx) : [];
+  } catch (e) {
+    sweep();
+    throw e;
+  }
   const env = { ...commandEnv(cfg.env, { ...ctx, previous: "" }), ...(cfg.build && { NODE_ENV: "production" }) };
   const logFile = join(orchHome(), `webcheck-${ctx.id}.log`);
   // The raw log can hold env values: owner-only while it exists, removed once its masked tail is read.
@@ -140,15 +157,18 @@ export const playwrightCollector: Collector = async (cfg, cwd, ctx, browse) => {
     pages = chromium ? await visit(chromium, cfg, problems) : [];
     // A crash on a request shows up as an unreachable check a moment before the exit event.
     for (let i = 0; i < 20 && problems.length && !gone; i++) await sleep(50);
-    if (gone) problems.push("the app exited while being checked");
   } catch (e) {
     stop();
+    sweep();
     const log = tail();
     throw e instanceof AppFailure ? new AppFailure(`${e.message}${log}`) : e;
   }
   stop();
+  sweep();
   const log = tail();
-  if (problems.length) problems[problems.length - 1] += log;
+  // The crash goes first: the node keeps only the first 10 findings, and every check after a crash is just unreachable.
+  if (gone) problems.unshift(`the app exited while being checked${log}`);
+  else if (problems.length) problems[problems.length - 1] += log;
   return { pages, problems };
 };
 
