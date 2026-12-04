@@ -65,6 +65,8 @@ const tagId = (prefix: string) => z.array(z.string().regex(new RegExp(`^${prefix
 // The app is started on the host from the ticket's worktree, so, like deploy, this block comes only from the external config.
 export const WebcheckConfig = z.object({
   serve: plain,
+  build: plain.optional(),
+  checks: z.array(DeployCheck).min(1).max(10).optional(),
   base_url: z.string().refine(localUrl, "base_url must be an http(s) URL on localhost or 127.0.0.1"),
   paths: z.array(urlPath).min(1).default(["/"]),
   gtm: tagId("GTM"),

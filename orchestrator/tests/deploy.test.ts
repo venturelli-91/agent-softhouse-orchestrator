@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { deployedIds, getDeployTarget, readDeploy, recordDeploy } from "../src/deploy.ts";
+import { deployedIds, getDeployTarget, maskEnv, readDeploy, recordDeploy } from "../src/deploy.ts";
 
 const rec = (id: string) => ({ id, repo: "/r", sha: "a".repeat(40), previous: "b".repeat(40), target: "simulated", sandbox: true });
 
@@ -130,4 +130,8 @@ test("any PATHEXT extension in the working directory shadows the binary", { skip
 
 test("the command env tells cmd.exe not to search the working directory", () => {
   assert.equal(commandEnv([], { id: "T-1", sha: "s", previous: "p" }, { PATH: "/bin" }).NoDefaultCurrentDirectoryInExePath, "1");
+});
+
+test("maskEnv hides the listed values only", () => {
+  assert.equal(maskEnv("a s3cr3t b", ["TOKEN"], { TOKEN: "s3cr3t", OTHER: "b" }), "a *** b");
 });
