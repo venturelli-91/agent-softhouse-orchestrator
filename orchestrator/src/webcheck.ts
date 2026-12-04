@@ -157,8 +157,10 @@ export const setCollector = (c: Collector) => void (collect = c);
 
 // Not an agent: the browser's findings come from code. A UI ticket without a configured webcheck passes with a warning, never silently.
 export const webcheck = guarded("webcheck", async (t: T) => {
-  if (!UI_SPECIALTIES.has(t.specialty)) return { status: "publish", history: log(t, "webcheck", "skipped: not a UI ticket") };
+  // A screen gets the browser; any other ticket runs only the HTTP checks, and only when the repo lists some.
+  const browse = UI_SPECIALTIES.has(t.specialty);
   const cfg = t.webcheck_cfg;
+  if (!browse && !cfg?.checks) return { status: "publish", history: log(t, "webcheck", "skipped: not a UI ticket") };
   if (!cfg)
     return { status: "publish", docs_warnings: [...t.docs_warnings, "webcheck skipped: no webcheck configured for this repo"], history: log(t, "webcheck", "skipped: not configured") };
   // The app is the ticket's own code and runs on the host: same gates as the deploy and the review, before it starts.
@@ -170,7 +172,7 @@ export const webcheck = guarded("webcheck", async (t: T) => {
   let got: Collected = { pages: [], problems: [] };
   let appFailure = "";
   try {
-    got = await collect(cfg, t.worktree, { id: t.id, sha: t.base }, true);
+    got = await collect(cfg, t.worktree, { id: t.id, sha: t.base }, browse);
   } catch (e) {
     if (e instanceof InfraError)
       return { status: "publish", docs_warnings: [...t.docs_warnings, `webcheck skipped: ${e.message}`], history: log(t, "webcheck", "skipped: collector cannot run") };
