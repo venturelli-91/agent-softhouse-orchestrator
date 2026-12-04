@@ -1,4 +1,4 @@
-# Operations: deploy, watch, probe, webcheck
+# Operations: deploy, watch, probe, load
 
 Commands and variables are in [11-reference.md](11-reference.md); turning DeepSeek on and off is in [15-deepseek.md](15-deepseek.md).
 
@@ -84,26 +84,7 @@ Unreachable/timeout symptoms (including on metrics) still propose only the rollb
 
 ## Design and webcheck nodes
 
-UI tickets (`frontend`, `fullstack`) pass through `design` (read-only agent, reports only; the dev fixes in the
-revision loop) after the reviewer, and through `webcheck` after QA. `webcheck` is code, not an agent: it starts the app
-from the ticket worktree with the `serve` command, opens each path in Chromium (Playwright, a devDependency; run
-`npx playwright install chromium` once) and checks, in the network log and `dataLayer`, that the expected GTM-/G-/AW-
-ids load from Google hosts, plus LCP/CLS budgets. Config, external only like `deploy`, under
-`repos["<abs path>"].webcheck`:
-
-| Key | Meaning |
-|---|---|
-| `serve` | Plain command that starts the app. |
-| `base_url` | localhost or 127.0.0.1 only. |
-| `paths` | Default `["/"]`. |
-| `gtm`, `ga4`, `ads` | Expected ids. |
-| `lcp_ms`, `cls` | Budgets. |
-| `timeout_s`, `env` | As in `deploy`. |
-
-A failed check, or an app that does not start or load (serve exits, no answer, page timeout), goes back to the dev; a
-port that already answers escalates to you; no `webcheck` configured, or Playwright or Chromium missing, skips with a
-warning. INP needs real interaction, so there is no INP budget. Ads, Analytics and GTM are checked
-only through the browser: no account APIs or credentials.
+Moved to [16-webcheck.md](16-webcheck.md), with the optional production build and HTTP checks.
 
 ## Load and concurrency stage
 

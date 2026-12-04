@@ -32,5 +32,6 @@ config key.
 - [docs/11-reference.md](docs/11-reference.md): commands, env vars, per-repo config
 - [docs/14-graph.md](docs/14-graph.md): current graph
 - [docs/15-deepseek.md](docs/15-deepseek.md): optional DeepSeek routing, off by default
-- [docs/12-operations.md](docs/12-operations.md): deploy, watch, webcheck, project docs, defenses, limits
+- [docs/12-operations.md](docs/12-operations.md): deploy, watch, load, project docs, defenses, limits
+- [docs/16-webcheck.md](docs/16-webcheck.md): design review, webcheck, production build and HTTP checks
 - [docs/README.md](docs/README.md): index of the phase docs 01 to 10 (design, measurements, hardening)

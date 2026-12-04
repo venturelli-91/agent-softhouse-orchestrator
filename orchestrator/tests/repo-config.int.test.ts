@@ -244,6 +244,16 @@ test("webcheck is validated and only accepted from the external config", () => {
   assert.equal(WebcheckConfig.parse({ serve: "npm start", base_url: "http://127.0.0.1:3000" }).paths[0], "/");
 });
 
+test("webcheck accepts an optional build command and HTTP checks", () => {
+  const W = { serve: "npm start", base_url: "http://localhost:3000" };
+  const c = WebcheckConfig.parse({ ...W, build: "npm run build", checks: [{ method: "GET", path: "/api/health", expect_status: 200 }] });
+  assert.equal(c.build, "npm run build");
+  assert.deepEqual(c.checks, [{ method: "GET", path: "/api/health", expect_status: 200 }]);
+  assert.throws(() => WebcheckConfig.parse({ ...W, build: "npm run build && rm -rf /" }));
+  assert.throws(() => WebcheckConfig.parse({ ...W, checks: [] }));
+  assert.throws(() => WebcheckConfig.parse({ ...W, checks: [{ method: "GET", path: "/", expect_status: 200, body: "{}" }] }));
+});
+
 const LOAD = { serve: "node svc.js", base_url: "http://127.0.0.1:4000", writes: [{ method: "POST", path: "/orders", body: '{"a":1}' }] };
 
 test("load defaults, bounds and localhost-only addresses", () => {

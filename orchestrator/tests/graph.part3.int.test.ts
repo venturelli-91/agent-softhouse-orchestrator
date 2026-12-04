@@ -183,13 +183,45 @@ test("a UI ticket without webcheck configured passes with a warning, and a faili
 
   knobs.calls = [];
   let n = 0;
-  setCollector(async () => [n++ === 0 ? page({ requests: [] }) : page()]);
+  setCollector(async () => ({ pages: [n++ === 0 ? page({ requests: [] }) : page()], problems: [] }));
   try {
     const g = await start("T-2", new MemorySaver(), { webcheck_cfg: WEB });
     assert.equal(paused(g.r)?.type, "approval");
     assert.equal(g.r.revisions, 1);
     assert.match(g.r.rejections.join(), /webcheck: GTM GTM-ABC123 was never requested/);
     assert.equal(knobs.calls.filter((c) => c === "dev").length, 2);
+  } finally {
+    setCollector(playwrightCollector);
+  }
+});
+
+test("a backend ticket with webcheck checks goes back to the dev on a failed check, without a browser", async () => {
+  knobs.override.triage = () => ({ ...(defaults.triage!({} as Req<unknown>) as object), specialty: "backend" });
+  const browse: boolean[] = [];
+  let n = 0;
+  setCollector(async (_c, _w, _x, b) => (browse.push(b), { pages: [], problems: n++ === 0 ? ["http 500 on GET /api/x"] : [] }));
+  try {
+    const cfg = WebcheckConfig.parse({ ...WEB, checks: [{ method: "GET", path: "/api/x", expect_status: 200 }] });
+    const g = await start("T-6", new MemorySaver(), { webcheck_cfg: cfg });
+    assert.match(g.r.rejections.join(), /webcheck: http 500 on GET \/api\/x/);
+    assert.equal(knobs.calls.filter((c) => c === "dev").length, 2);
+    assert.deepEqual(browse, [false, false]);
+  } finally {
+    setCollector(playwrightCollector);
+  }
+});
+
+test("a backend ticket without webcheck checks skips webcheck, and a frontend ticket is collected with the browser", async () => {
+  const browse: boolean[] = [];
+  setCollector(async (_c, _w, _x, b) => (browse.push(b), { pages: [page()], problems: [] }));
+  try {
+    knobs.override.triage = () => ({ ...(defaults.triage!({} as Req<unknown>) as object), specialty: "backend" });
+    const api = await start("T-7", new MemorySaver(), { webcheck_cfg: WEB });
+    assert.ok(api.r.history.some((h: { node: string; result: string }) => h.node === "webcheck" && h.result === "skipped: not a UI ticket"));
+    assert.deepEqual(browse, []);
+    delete knobs.override.triage;
+    await start("T-8", new MemorySaver(), { webcheck_cfg: WEB });
+    assert.deepEqual(browse, [true]);
   } finally {
     setCollector(playwrightCollector);
   }
