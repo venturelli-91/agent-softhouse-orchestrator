@@ -13,6 +13,9 @@ What the evals in `08-real-repo-validation.md` turned into, and what was left ou
   cannot run tests itself.
 - **Shell rules for the dev** (`DEV_RULES`): one simple command per call. Compound commands
   are denied by the `dontAsk` allowlist and the dev used to give up without committing.
+- **Refactor rule** (`DEV_RULES` and `agents/code-reviewer.md`): a refactor keeps behavior. The dev pins it with a
+  test first, never edits an existing assertion and commits a behavior change apart; the reviewer rejects an edited
+  assertion the request did not ask for. Prompt text only: no gate in code, since telling a refactor apart needs triage.
 - **Rule-based watchdog** (`alerts` in `watchdog.ts`, `npm run watchdog -- --db state.json`):
   flags tickets stalled (24 h, P0 1 h), in a review loop, at 80% of the token budget, or
   escalated. No model, no tokens.

@@ -29,6 +29,8 @@ export const devRules = (tests: Test = DEFAULT_TEST, turns?: number) => {
     : "") +
   `If the request needs no code change (a check or review that finds nothing to fix), commit nothing and set \`no_change\` to what you verified and why: the CEO decides. ` +
   `Run the build and the tests exactly as the repo's scripts define them: never set NODE_ENV yourself, CI does not. ` +
+  `A refactor keeps behavior: first add a test that pins the current behavior if none does, never edit an existing test's assertion, ` +
+  `and a behavior change goes in its own commit, never in the same commit as the refactor. ` +
   `Shell: one simple command per call (git add, git commit, git status, git diff, git log, ${test}); ` +
   `no ';', '&&' or pipes, they are denied, so on a denial retry with a single command.`;
 };
