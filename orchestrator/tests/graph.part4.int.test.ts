@@ -93,6 +93,13 @@ test("deploy settings that changed after the ticket started are refused", async 
   assert.throws(() => readDeploy(process.env.ORCH_HOME!, "T-1"));
 });
 
+test("a refactor keeps behavior: the dev pins it first and the reviewer rejects an edited assertion", async () => {
+  const { devRules } = await import("../src/graph.ts");
+  assert.match(devRules(), /refactor[\s\S]*test that pins the current behavior[\s\S]*never edit an existing test's assertion[\s\S]*never in the same commit/i);
+  const reviewer = readFileSync(join(import.meta.dirname, "..", "agents", "code-reviewer.md"), "utf8");
+  assert.match(reviewer, /refactor that edits an existing test's assertion/i);
+});
+
 test("the dev is told its turn limit, and about partial work left by a previous attempt", async () => {
   const { devRules, partialWork } = await import("../src/graph.ts");
   assert.match(devRules("npm test", 40), /at most 40 turns/);
