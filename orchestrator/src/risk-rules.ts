@@ -1,7 +1,7 @@
 import type { T } from "./ticket.ts";
 
 // What each risk flag demands from the dev, the reviewer and QA. Triage and the planner get the whole map (RISK_GUIDE),
-// because the flags do not exist yet when they run.
+// because the flags do not exist yet when they run. Only rules that improved the review evals are here (docs/20-risk-evals.md).
 const RULES: Partial<Record<keyof T["flags"], { when: string; rule: string }>> = {
   touches_shared_write: {
     when: "writes data that several users, clients or processes share",
@@ -14,7 +14,8 @@ const RULES: Partial<Record<keyof T["flags"], { when: string; rule: string }>> =
   },
   touches_public_api: {
     when: "adds or changes an endpoint or its contract",
-    rule: "Validate every text field at the edge: type, size and control characters. Bad input gets a clear client error and never a 500.",
+    rule: "Input the code or the storage behind it cannot take (wrong type, a character or a size it breaks on) gets a clear client error at the edge, never a 500. " +
+      "Do not ask for a limit that nothing in the repository depends on.",
   },
   touches_permissions: {
     when: "decides who may read or do something",

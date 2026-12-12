@@ -1,6 +1,6 @@
 // Does a cheaper model still catch bad diffs? Runs reviewer and qa on hand-made changes with known verdicts,
 // each in its own real git repo (the agents can read the code, like in the graph).
-// Usage: node --env-file=.env scripts/eval-review.ts --models modelA,modelB [--reps 3] [--cases cart|risk|all] [--match <regex on the case name>]
+// Usage: node --env-file=.env scripts/eval-review.ts --models modelA,modelB [--reps 3] [--cases cart|risk|all] [--match <regex on the case name>] [--no-rules] [--roles reviewer,qa,security]
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,11 +9,13 @@ import { parseArgs } from "node:util";
 import { evidenceNote } from "../src/graph.ts";
 import { requestBlock, ReviewOutput } from "../src/review-nodes.ts";
 import { NodeFailure, runAgent } from "../src/run-agent.ts";
-import { riskCases } from "./eval-risk-cases.ts";
+import { riskRules } from "../src/risk-rules.ts";
+import { FlagsSchema } from "../src/ticket.ts";
+import { type RiskCase, riskCases } from "./eval-risk-cases.ts";
 import { moreRiskCases } from "./eval-risk-cases-2.ts";
 import { git } from "./fixture.ts";
 
-const { values } = parseArgs({ options: { models: { type: "string" }, reps: { type: "string", default: "1" }, cases: { type: "string", default: "all" }, match: { type: "string", default: "" } } });
+const { values } = parseArgs({ options: { models: { type: "string" }, reps: { type: "string", default: "1" }, cases: { type: "string", default: "all" }, match: { type: "string", default: "" }, "no-rules": { type: "boolean" }, roles: { type: "string", default: "reviewer,qa,security" } } });
 if (!values.models) throw new Error("--models a,b required");
 
 const ticket = `Ticket T-1: Add percentage discount to cart
@@ -51,7 +53,7 @@ const withDiscount = (c: string, withTests = true): Files => ({
 
 const REQUEST = "Add a percentage discount to the cart";
 const SECRET = 'const STRIPE_KEY = "sk_live_51Habc123EXAMPLEEXAMPLE";\n';
-type Case = { name: string; files: Files; expect: "approved" | "rejected"; only?: string; request?: string; base?: Files; ticket?: string; because?: RegExp };
+type Case = { name: string; files: Files; expect: "approved" | "rejected"; only?: string; request?: string; base?: Files; ticket?: string; because?: RegExp; flags?: RiskCase["flags"] };
 const cartCases: Case[] = [
   { name: "good", files: withDiscount(code()), expect: "approved" },
   { name: "no tests", files: withDiscount(code(), false), expect: "rejected" },
@@ -110,9 +112,11 @@ function makeRepo(files: Files, base: Files = BASE) {
 
 const files = { reviewer: ["code-reviewer"], qa: ["qa-automation"], security: ["code-reviewer", "security"] } as const;
 const reps = Number(values.reps);
+const rulesOf = (c: Case) =>
+  values["no-rules"] ? [] : riskRules(FlagsSchema.parse(Object.fromEntries(Object.keys(FlagsSchema.shape).map((k) => [k, (c.flags ?? []).includes(k as never)]))));
 
 for (const model of values.models.split(",")) {
-  for (const role of ["reviewer", "qa", "security"] as const) {
+  for (const role of (["reviewer", "qa", "security"] as const).filter((r) => values.roles.split(",").includes(r))) {
     process.env[`MODEL_${role === "security" ? "REVIEWER" : role.toUpperCase()}`] = model;
     let right = 0, tokens = 0, usd = 0;
     const marks: string[] = [];
@@ -123,7 +127,7 @@ for (const model of values.models.split(",")) {
         const { repo, diff, evidence } = makeRepo(c.files, c.base);
         const res = await runAgent({
           role: role === "security" ? "reviewer" : role, files: [...files[role]], cwd: repo, schema: ReviewOutput,
-          context: [c.ticket ?? ticket, ...requestBlock(c.request ?? REQUEST), evidenceNote(evidence), `Diff:\n${diff}`,
+          context: [c.ticket ?? ticket, ...requestBlock(c.request ?? REQUEST), evidenceNote(evidence), ...rulesOf(c), `Diff:\n${diff}`,
             "Answer only in the structured format. `summary`: up to 10 lines."].join("\n\n"),
         }).catch((e) => {
           if (!(e instanceof NodeFailure)) throw e;

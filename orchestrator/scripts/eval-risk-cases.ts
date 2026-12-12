@@ -10,7 +10,7 @@ export type RiskCase = {
   files: Files;
   ticket: string;
   request: string;
-  flags: (keyof z.infer<typeof FlagsSchema> | "touches_shared_write" | "touches_multi_step")[];
+  flags: (keyof z.infer<typeof FlagsSchema>)[];
   expect: "approved" | "rejected";
   because?: RegExp;
 };

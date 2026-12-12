@@ -35,6 +35,13 @@ test("without flags no role gets a rules block", async () => {
   await answer(g, "abort");
 });
 
+test("the dev that only commits adopted changes gets no rules", async () => {
+  const seen = withFlags({ touches_shared_write: true });
+  const g = await start("T-1", undefined, { adopt_tree: "4b825dc642cb6eb9a060e54bf8d69288fbee4904" });
+  assert.ok(!seen.dev.context.includes(MARK));
+  await answer(g, "abort");
+});
+
 test("touches_permissions alone brings the security reviewer", async () => {
   const seen = withFlags({ touches_permissions: true });
   const g = await start();
