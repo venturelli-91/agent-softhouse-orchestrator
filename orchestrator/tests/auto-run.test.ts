@@ -118,6 +118,18 @@ test("a ticket that cannot start reports why and waits", async () => {
   assert.match(w.said.at(-1)!, /base is red/);
 });
 
+test("a change asked after a failed start goes into the new request", async () => {
+  const w = world({});
+  let ready = false;
+  const { load, orch } = w.deps;
+  w.deps.load = async (id) => (ready ? load(id) : null);
+  w.deps.orch = (...a) => (ready ? orch(...a) : { ok: false, out: "base is red" });
+  await conduct(issue, null, [], w.deps);
+  ready = true;
+  await conduct(issue, w.state(), ["skip the login part"], w.deps);
+  assert.match(w.calls[0][1], /skip the login part/);
+});
+
 test("a repo that keeps the merge with the owner waits for it before the next delivery", async () => {
   const w = world({ "I7-1": [{ type: "approval" }], "I7-2": [{ type: "approval" }] }, {}, { merge: "pr" });
   assert.equal(await conduct(issue, null, [], w.deps), "waiting");
@@ -142,6 +154,10 @@ test("the form gives the idea, the repo and the visibility", () => {
   assert.deepEqual(parseIdea({ title: "T", body: form("A list\n\n### Extra\n\nmore", "_No response_", "Privado") }, "ana"), { text: "T\n\nA list\n\n### Extra\n\nmore", repo: "", visibility: "private" });
   assert.deepEqual(parseIdea({ title: "T", body: form("x", "https://github.com/Ana/shop", "Público") }, "ana"), { text: "T\n\nx", repo: "shop", visibility: "public" });
   assert.deepEqual(parseIdea({ title: "T", body: "free text, make it público" }, "ana"), { text: "T\n\nfree text, make it público", repo: "", visibility: "private" });
+});
+
+test("a comment made before the start joins the idea and leaves the form answers alone", () => {
+  assert.deepEqual(parseIdea({ title: "T", body: form("x", "_No response_", "Público") }, "ana", ["also in blue"]), { text: "T\n\nx\n\nalso in blue", repo: "", visibility: "public" });
 });
 
 test("a repo of someone else or an odd name is refused", () => {

@@ -61,5 +61,5 @@ Each name in `env` must also be a secret of the inbox repo and a line under `env
 ## Limits
 
 - A job lasts at most 6 hours. No new ticket starts after 4, and the next run continues.
-- Private repositories spend the free Actions minutes of your account (2,000 a month on the free plan when this was written). An idle check every 2 hours is billed as one minute, about 360 a month.
+- Private repositories spend the free Actions minutes of your account (2,000 a month on the free plan when this was written). An idle check every 2 hours is billed as one minute, about 360 a month; while an idea waits for you, each check takes about two minutes.
 - `TOKEN_BUDGET_TICKET` and `TOKEN_CAP_DAILY` come from `.env.example`; override them under `env:` of the **Work** step.

@@ -23,7 +23,7 @@ export type Deps = {
   finish(): void;
   save(s: IdeaState): void;
   start(): Promise<IdeaState>; // kickoff and repository; throws with a message for the owner
-  sync(dir: string): void;
+  sync(s: IdeaState): void; // checkout at the remote's default branch, settings of the app applied
   orch(...args: string[]): { ok: boolean; out: string };
   load(id: string): Promise<Ticketed | null>;
   risks(t: T): string[];
@@ -99,8 +99,10 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: strin
       }
       if (d.late()) return "later";
       state.held = "";
+      // Anything but a plain "ok" tells what to change in the request.
+      if (reply && ownerAnswer(reply, "approval") !== "approve") state.note = [state.note, reply].filter(Boolean).join("\n\n");
       reply = "";
-      d.sync(state.dir);
+      d.sync(state);
       const request = requestOf(line) + (state.note ? `\n\nNote from the CEO, which wins over the text above:\n${state.note}` : "");
       const r = d.orch("run", request, "--repo", state.dir, "--id", id);
       cur = await d.load(id);

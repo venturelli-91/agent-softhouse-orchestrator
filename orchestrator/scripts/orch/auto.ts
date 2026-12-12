@@ -63,7 +63,7 @@ export async function auto(c: Ctx) {
         finish: () => finish(inbox, issue.number),
         save: (s) => writeFileSync(file, JSON.stringify(s, null, 1)),
         start: async () => {
-          const idea = parseIdea({ ...issue, body: [issue.body, ...(known ? said : [])].join("\n\n") }, owner);
+          const idea = parseIdea(issue, owner, said);
           const apps = join(workRoot(), "apps");
           if (idea.repo) {
             const slug = `${owner}/${idea.repo}`;
@@ -72,20 +72,23 @@ export async function auto(c: Ctx) {
             clone(slug, at);
             sync(at);
             const plan = await kickoff(idea, at, false);
-            configure(c.home, at, slug, own);
             return { slug, dir: at, created: false, plan, at: 0, held: "", retried: [] };
           }
-          mkdirSync(apps, { recursive: true });
-          const plan = await kickoff(idea, apps, true);
+          // An empty folder: the planner must not read the other apps.
+          const empty = join(workRoot(), "empty");
+          mkdirSync(empty, { recursive: true });
+          const plan = await kickoff(idea, empty, true);
           let name = plan.name;
           for (let n = 2; exists(`${owner}/${name}`) || existsSync(join(apps, name)); n++) name = `${plan.name}-${n}`;
           const at = join(apps, name);
           scaffold(at, idea, { ...plan, name });
           publishNew(`${owner}/${name}`, at, idea.visibility);
-          configure(c.home, at, `${owner}/${name}`, own);
           return { slug: `${owner}/${name}`, dir: at, created: true, plan: { ...plan, name }, at: 0, held: "", retried: [] };
         },
-        sync,
+        sync: (s) => {
+          sync(s.dir);
+          configure(c.home, s.dir, s.slug, own);
+        },
         orch: (...args) => {
           const r = spawnSync(process.execPath, [...process.execArgv, join(import.meta.dirname, "..", "orch.ts"), ...args], { encoding: "utf8", env: { ...process.env, ORCH_AUTO: "1" }, maxBuffer: 64 * 1024 * 1024 });
           const out = `${r.stdout ?? ""}${r.stderr ?? ""}`;
@@ -108,7 +111,10 @@ export async function auto(c: Ctx) {
       console.error(`#${issue.number}: ${(e as Error).message}`);
       if (limit) break;
       if (!known) writeFileSync(file, JSON.stringify({ error: true }));
-      speak(`Não consegui seguir: ${(e as Error).message.slice(0, 600)}\n\nResponda esta issue para eu tentar de novo.`);
+      const text = known && !("error" in known)
+        ? `Parei por um erro e tento de novo na próxima execução: ${(e as Error).message.slice(0, 600)}`
+        : `Não consegui seguir: ${(e as Error).message.slice(0, 600)}\n\nCorrija a issue, se for o caso, e comente aqui para eu tentar de novo.`;
+      if (!issue.comments.at(-1)?.body.startsWith(text)) speak(text);
     }
   }
 }
