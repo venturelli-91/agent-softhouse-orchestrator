@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { asAgent, oddConfigKeys } from "../src/agent-user.ts";
-import { type Issue, MARK, queue, replies } from "../src/auto/inbox.ts";
+import { type Issue, MARK, RETRY_MARK, queue, replies } from "../src/auto/inbox.ts";
 import { type Context, decide, ownerAnswer } from "../src/auto/policy.ts";
 import { newDependencies, riskReasons } from "../src/auto/risk.ts";
 import { FLAGS } from "./helpers/fakes.ts";
@@ -67,6 +67,11 @@ test("a reply is the owner's comment after our last one; a stranger's is ignored
   // Written while a run worked, before it asked something: kept, but never taken as the answer.
   const during = [by("ana", "ok"), by("bot", `waiting ${MARK}`)].map((c, i) => ({ ...c, createdAt: `t${i}` }));
   assert.deepEqual(replies(issue({ comments: during }), "ana"), { answer: "", note: "ok", noteAt: "t0", at: "t0" });
+});
+
+test("an answer still stands after a comment that only reports an error to retry", () => {
+  const comments = [by("bot", `waiting ${MARK}`), by("ana", "ok"), by("ana", `network error ${RETRY_MARK}`)].map((c, i) => ({ ...c, createdAt: `t${i}` }));
+  assert.equal(replies(issue({ comments }), "ana").answer, "ok");
 });
 
 test("without an agent user the call is unchanged; with one, no value reaches the command line", () => {

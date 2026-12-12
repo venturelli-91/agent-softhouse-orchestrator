@@ -25,7 +25,10 @@ export const realScan: ScanRunner = (worktree, base, config) => {
     "--exit-code", String(LEAKS), "--gitleaks-ignore-path", dir, "--config", join(dir, "gitleaks.toml"), worktree];
   const { GITLEAKS_CONFIG: _c, GITLEAKS_CONFIG_TOML: _t, ...env } = process.env;
   // gitleaks runs git in the worktree, whose config can start a program: as the isolated user that program finds no token.
-  if (agentUser()) chmodSync(dir, 0o755);
+  if (agentUser()) {
+    chmodSync(dir, 0o755);
+    chmodSync(join(dir, "gitleaks.toml"), 0o644);
+  }
   const call = asAgent({ bin: "gitleaks", args, env: agentUser() ? minimalEnv("qa") : env });
   return new Promise<string[]>((done, fail) =>
     execFile(call.bin, call.args, { cwd: dir, env: call.env as NodeJS.ProcessEnv, maxBuffer: 64 * 1024 * 1024, timeout: 600_000, windowsHide: true }, (e, out) => {

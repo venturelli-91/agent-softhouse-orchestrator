@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { guardRemote } from "../src/agent-user.ts";
 import { scaffold } from "../src/auto/repo.ts";
+import { realScan } from "../src/gitleaks.ts";
 import { safeGit } from "../src/git-safe.ts";
 import { runTests } from "../src/test-report.ts";
 
@@ -59,4 +60,26 @@ test("a new app is built by the two users together, and its tests, lint and buil
   assert.equal(safeGit(dir, "status", "--porcelain"), "");
   assert.match(safeGit(dir, "ls-files"), /docs\/spec\.md/);
   execFileSync("sudo", ["rm", "-rf", parent]);
+});
+
+test("the secret scan runs as the agent user from the ordinary temp folder", { skip }, async () => {
+  const dir = sandbox();
+  const commit = (m: string) => {
+    safeGit(dir, "add", "-A");
+    safeGit(dir, "-c", "user.name=t", "-c", "user.email=t@x.local", "commit", "-q", "-m", m);
+    return safeGit(dir, "rev-parse", "HEAD");
+  };
+  safeGit(dir, "init", "-q", "-b", "main");
+  writeFileSync(join(dir, "a.txt"), "a\n");
+  const base = commit("base");
+  writeFileSync(join(dir, "k.js"), `const token = "${["ghp", "_", "Zk3Vq8Xw1Rt6Yp9Lm2Nb5Hd7Jf4Gs0CaQeUo"].join("")}";\n`);
+  commit("leak");
+  const tmp = process.env.TMPDIR;
+  delete process.env.TMPDIR; // the workflow sets none
+  try {
+    assert.deepEqual(await realScan(dir, base, "[extend]\nuseDefault = true\n"), ["k.js:1 (github-pat)"]);
+  } finally {
+    process.env.TMPDIR = tmp;
+  }
+  execFileSync("sudo", ["rm", "-rf", dir]);
 });

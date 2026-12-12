@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseIdea } from "../../src/auto/idea.ts";
-import { finish, ownerOf, queue, replies, say } from "../../src/auto/inbox.ts";
+import { finish, ownerOf, queue, replies, RETRY_MARK, say } from "../../src/auto/inbox.ts";
 import { kickoff } from "../../src/auto/kickoff.ts";
 import { appGh, exists, freshClone, isLive, publishNew, scaffold, wipe } from "../../src/auto/repo.ts";
 import { newDependencies, riskReasons } from "../../src/auto/risk.ts";
@@ -132,7 +132,7 @@ export async function auto(c: Ctx) {
       const text = planned
         ? `Parei por um erro e tento de novo na próxima execução: ${(e as Error).message.slice(0, 600)}`
         : `Não consegui seguir: ${(e as Error).message.slice(0, 600)}\n\nCorrija a issue, se for o caso, e comente aqui para eu tentar de novo.`;
-      if (!issue.comments.at(-1)?.body.startsWith(text)) speak(text);
+      if (!issue.comments.at(-1)?.body.startsWith(text)) say(inbox, issue.number, text, planned ? RETRY_MARK : undefined);
     }
   }
 }

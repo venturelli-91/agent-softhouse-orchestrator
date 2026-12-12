@@ -5,6 +5,8 @@ import { z } from "zod";
 export const LABEL = "orch";
 // Every comment of ours carries this, because with a personal token the author would be the owner too.
 export const MARK = "<!-- orch -->";
+// On a comment that only reports an error to be retried: it asks nothing, so the owner's earlier answer still stands.
+export const RETRY_MARK = "<!-- orch:retry -->";
 
 const Author = z.object({ login: z.string() });
 export const Issue = z.object({
@@ -36,11 +38,11 @@ export type Said = { answer: string; note: string; noteAt: string; at: string };
 // an "ok" written before we asked is not an approval.
 export function replies(issue: Issue, owner: string, since = ""): Said {
   const last = issue.comments.findLastIndex((c) => c.body.includes(MARK));
-  const mine = issue.comments.map((c, i) => ({ ...c, late: i > last })).filter((c) => same(c.author.login, owner) && !c.body.includes(MARK) && c.createdAt > since && c.body.trim());
+  const mine = issue.comments.map((c, i) => ({ ...c, late: i > last })).filter((c) => same(c.author.login, owner) && !c.body.includes(MARK) && !c.body.includes(RETRY_MARK) && c.createdAt > since && c.body.trim());
   const join = (cs: typeof mine) => cs.map((c) => c.body.trim()).join("\n\n");
   const early = mine.filter((c) => !c.late);
   return { answer: join(mine.filter((c) => c.late)), note: join(early), noteAt: early.at(-1)?.createdAt ?? since, at: mine.at(-1)?.createdAt ?? since };
 }
 
-export const say = (inbox: string, n: number, text: string, gh: Gh = inboxGh) => void gh("issue", "comment", String(n), "--repo", inbox, "--body", `${text}\n\n${MARK}`);
+export const say = (inbox: string, n: number, text: string, mark = MARK, gh: Gh = inboxGh) => void gh("issue", "comment", String(n), "--repo", inbox, "--body", `${text}\n\n${mark}`);
 export const finish = (inbox: string, n: number, gh: Gh = inboxGh) => void gh("issue", "close", String(n), "--repo", inbox);
