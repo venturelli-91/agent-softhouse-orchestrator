@@ -26,7 +26,7 @@ Merging the pull request yourself on GitHub also counts as `ok`. A comment made 
 
 ## When it runs
 
-On a new idea, on your comment, every 2 hours, and by hand (Actions > orch > Run workflow). One run at a time. The queue is read from the open issues, so a missed event loses nothing.
+On a new idea, on your comment, every 6 hours, and by hand (Actions > orch > Run workflow). One run at a time. The queue is read from the open issues, so a missed event loses nothing.
 
 ## State
 
