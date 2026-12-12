@@ -21,7 +21,12 @@ as_agent docker ps >/dev/null 2>&1 && fail "the agent user reaches docker"
 export ORCH_PROBE_SECRET="probe-$RANDOM$RANDOM"
 sleep 60 &
 victim=$!
-tr '\0' '\n' < "/proc/$victim/environ" | grep -q ORCH_PROBE_SECRET || fail "the probe is broken: the owner cannot see its own variable"
+seen=no # the variable shows up only once the child has started
+for _ in $(seq 50); do
+  tr '\0' '\n' < "/proc/$victim/environ" | grep -q ORCH_PROBE_SECRET && { seen=yes; break; }
+  sleep 0.1
+done
+[ "$seen" = yes ] || fail "the probe is broken: the owner cannot see its own variable"
 as_agent cat "/proc/$victim/environ" >/dev/null 2>&1 && fail "the agent user reads another process's environment"
 as_agent ls "$HOME" >/dev/null 2>&1 && fail "the agent user reads the runner's home"
 as_agent env | grep -q ORCH_PROBE_SECRET && fail "the environment leaks through sudo"
