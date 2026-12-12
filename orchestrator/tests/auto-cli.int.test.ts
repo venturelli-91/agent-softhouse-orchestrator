@@ -1,6 +1,6 @@
 // The real `orch auto` over the real graph, git and github publisher; only the model and the `gh` program are fakes.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -38,6 +38,14 @@ test("an issue becomes merged PRs, a risky one waits for the owner, and their ok
     assert.match(first.said, /\*\*2\/2 Second\*\* espera você[\s\S]*permissions[\s\S]*pull\/2/);
     assert.match(first.db.prs[0].body, /unattended/);
     assert.doesNotMatch(first.db.prs[0].body, /approved by a human/);
+
+    // On the cloud runner each run is another machine: carry the state over as the workflow does.
+    if (process.env.ORCH_AGENT_USER) {
+      const state = (mode: string) => execFileSync("bash", ["templates/inbox/state.sh", mode, env.ORCH_HOME, env.ORCH_WORK, join(dir, "store")], { cwd: ROOT, stdio: "pipe" });
+      state("save");
+      execFileSync("sudo", ["rm", "-rf", env.ORCH_HOME, env.ORCH_WORK]);
+      state("restore");
+    }
 
     const quiet = auto();
     assert.equal(quiet.db.issue.comments.length, first.db.issue.comments.length, quiet.out);

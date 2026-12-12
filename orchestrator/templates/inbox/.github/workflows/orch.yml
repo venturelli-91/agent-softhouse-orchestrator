@@ -67,16 +67,15 @@ jobs:
         if: steps.queue.outputs.open != '0'
         run: bash tool/orchestrator/templates/inbox/isolate.sh
       - name: Restore the state
+        id: restore
         if: steps.queue.outputs.open != '0'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p "$HOME/orch-home"
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=state&per_page=1" --jq '.artifacts[0] | select(.expired | not) | .workflow_run.id')
           [ -z "$run" ] && { echo "no state yet"; exit 0; }
           gh run download "$run" --repo "$GITHUB_REPOSITORY" --name state --dir "$RUNNER_TEMP/state"
-          tar -xzf "$RUNNER_TEMP/state/home.tgz" -C "$HOME/orch-home"
-          sudo -n -u agent tar -xzf - -C /srv/orch < "$RUNNER_TEMP/state/work.tgz"
+          bash tool/orchestrator/templates/inbox/state.sh restore "$HOME/orch-home" /srv/orch/work "$RUNNER_TEMP/state"
       - name: Work
         if: steps.queue.outputs.open != '0'
         working-directory: tool/orchestrator
@@ -95,14 +94,12 @@ jobs:
           umask 007
           gh auth setup-git
           node scripts/orch.ts auto
+      # Not after a failed restore: saving then would replace the good state with an empty one.
       - name: Save the state
-        if: always() && steps.queue.outputs.open != '0'
-        run: |
-          sudo -n pkill -KILL -u agent || true
-          mkdir -p "$RUNNER_TEMP/save"
-          tar -czf "$RUNNER_TEMP/save/home.tgz" -C "$HOME/orch-home" .
-          sudo tar -czf - --exclude=node_modules --exclude=.next -C /srv/orch work > "$RUNNER_TEMP/save/work.tgz" || [ ! -d /srv/orch/work ]
-      - if: always() && steps.queue.outputs.open != '0'
+        if: always() && steps.restore.outcome == 'success'
+        id: save
+        run: bash tool/orchestrator/templates/inbox/state.sh save "$HOME/orch-home" /srv/orch/work "$RUNNER_TEMP/save"
+      - if: always() && steps.save.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: state

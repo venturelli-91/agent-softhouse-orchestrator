@@ -56,7 +56,7 @@ jobs:
           cache-dependency-path: orchestrator/package-lock.json
       - run: npm ci
       - run: bash templates/inbox/isolate.sh
-      - run: umask 007 && mkdir -p /srv/orch/tmp && node --test tests/isolated.int.test.ts tests/auto-cli.int.test.ts
+      - run: umask 007 && mkdir -p /srv/orch/tmp && node --test --test-concurrency=1 tests/isolated.int.test.ts tests/auto-cli.int.test.ts
         env:
           ORCH_AGENT_USER: agent
           TMPDIR: /srv/orch/tmp
