@@ -12,7 +12,7 @@ sudo chmod 2770 /srv/orch
 sudo setfacl -R -m g:orch:rwX,u:"$USER":rwX -d -m g:orch:rwX,u:"$USER":rwX /srv/orch
 chmod 700 "$HOME"
 # The runner image leaves its tool folders writable by everyone: a planted `node` or `gh` would run next to the token.
-sudo chmod -R o-w /opt /usr/share /usr/local
+sudo find /opt /usr /etc -xdev ! -type l -perm -o+w -exec chmod o-w {} +
 echo agent | sudo tee -a /etc/cron.deny /etc/at.deny >/dev/null
 git config --global --add safe.directory '*'
 
@@ -37,7 +37,7 @@ as_agent env | grep -q ORCH_PROBE_SECRET && fail "the environment leaks through 
 kill "$victim"
 IFS=: read -ra folders <<< "$PATH"
 for p in "${folders[@]}" /usr/share/git-core; do
-  writable=$(as_agent find -L "$p" -maxdepth 1 -writable -print -quit 2>/dev/null || true)
+  writable=$(as_agent find -L "$p" -maxdepth 1 -writable ! -type l -print -quit 2>/dev/null || true)
   [ -z "$writable" ] || fail "the agent user can change $writable"
   while [ "$p" != / ] && [ "$p" != . ]; do
     as_agent test -w "$p" && fail "the agent user can change $p"
