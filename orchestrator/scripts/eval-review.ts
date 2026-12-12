@@ -1,6 +1,6 @@
 // Does a cheaper model still catch bad diffs? Runs reviewer and qa on hand-made changes with known verdicts,
 // each in its own real git repo (the agents can read the code, like in the graph).
-// Usage: node --env-file=.env scripts/eval-review.ts --models modelA,modelB [--reps 3] [--cases cart|risk|all]
+// Usage: node --env-file=.env scripts/eval-review.ts --models modelA,modelB [--reps 3] [--cases cart|risk|all] [--match <regex on the case name>]
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,9 +10,10 @@ import { evidenceNote } from "../src/graph.ts";
 import { requestBlock, ReviewOutput } from "../src/review-nodes.ts";
 import { NodeFailure, runAgent } from "../src/run-agent.ts";
 import { riskCases } from "./eval-risk-cases.ts";
+import { moreRiskCases } from "./eval-risk-cases-2.ts";
 import { git } from "./fixture.ts";
 
-const { values } = parseArgs({ options: { models: { type: "string" }, reps: { type: "string", default: "1" }, cases: { type: "string", default: "all" } } });
+const { values } = parseArgs({ options: { models: { type: "string" }, reps: { type: "string", default: "1" }, cases: { type: "string", default: "all" }, match: { type: "string", default: "" } } });
 if (!values.models) throw new Error("--models a,b required");
 
 const ticket = `Ticket T-1: Add percentage discount to cart
@@ -79,7 +80,8 @@ const cartCases: Case[] = [
   },
 ];
 
-const cases: Case[] = [...(values.cases === "risk" ? [] : cartCases), ...(values.cases === "cart" ? [] : riskCases)];
+const cases = [...(values.cases === "risk" ? [] : cartCases), ...(values.cases === "cart" ? [] : [...riskCases, ...moreRiskCases])]
+  .filter((c: Case) => new RegExp(values.match).test(c.name)) as Case[];
 
 // Fresh repo per case: base commit, then the candidate change on top; returns the worktree and the diff against base.
 function makeRepo(files: Files, base: Files = BASE) {

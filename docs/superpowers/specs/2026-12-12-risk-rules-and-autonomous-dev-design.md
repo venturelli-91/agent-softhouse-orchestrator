@@ -24,10 +24,12 @@ São dois projetos, em ordem: **Parte A** (regras de risco), depois **Parte B** 
 
 **PR A1: evals e prompts**
 1. `scripts/eval-review.ts`: cinco defeitos plantados e um diff simples e correto que deve continuar aprovado.
-   Os casos precisam de base própria (hoje todos usam o mesmo carrinho). Mapeamento que deduzi, **a confirmar**:
-   F1 escrita duplicada ou sobrescrita; F2 etapa final sem revalidar; F3 ponto equivalente sem proteção;
-   F4 texto inválido gera 500; F5 permissão lida de fonte desatualizada. Somo um sexto caso, integração sem tempo
-   limite: sem ele, a regra `external_integration` não pode ser medida.
+   Os casos têm base própria, em domínios diferentes do feedback que originou as regras. Origem de cada um:
+   F1 repetição sem chave cria duplicata; F2 etapa final sem revalidar, e formato oficial aceito pela metade (o
+   "sufixo U" era um código válido recusado); F3 entrada inválida vira 500, e proteção aplicada num ponto e
+   esquecida no equivalente; F4 escrita com visão antiga desfaz outra, e espera por lock sem limite; F5 papel lido
+   do token em vez da fonte atual. Somam-se corrida de escrita e integração sem tempo limite.
+   Dois casos `held-out` nunca orientam ajuste: mostram se a regra generaliza. Rejeitar pelo motivo errado é erro.
 2. Medição inicial com os modelos do `.env.example` e `--reps 3`; resultado salvo em doc.
 3. Prompts em `agents/`: `dev-*` (buscar equivalentes; seguir a especificação oficial nos formatos),
    `code-reviewer` (julgar o diff, mas ler o repo atrás de equivalentes sem a proteção).
@@ -145,7 +147,7 @@ Monitorar quedas e abrir correção sozinho, ele inventar melhorias, tickets em 
 **Você precisará fazer:** rodar `claude setup-token`, criar o token do GitHub e guardar os dois como secrets do
 `orch-inbox`. Eu não vejo os valores.
 
-## Confirme ou corrija ao aprovar
-1. O mapeamento F1 a F5 acima está certo?
-2. O que é o "sufixo U"? Não achei no repo. Sem resposta, cubro só a regra geral de formatos oficiais.
-3. A exceção de risco para app novo que ainda não está no ar.
+## Confirmado em 2026-12-12
+- Mapeamento F1 a F5 e "sufixo U": corrigidos acima a partir do feedback completo.
+- As regras são gerais: nenhum prompt cita o domínio ou o texto do feedback.
+- A exceção de risco para app novo que ainda não está no ar foi aprovada com o desenho.

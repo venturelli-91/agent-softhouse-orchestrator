@@ -21,9 +21,9 @@
 - Reviewer runs out of turns while reading siblings: the eval counts a miss, it does not crash (task 1).
 
 ### Task 1: planted-defect evals and baseline (A1)
-**Files:** create `orchestrator/scripts/eval-risk-cases.ts`; modify `orchestrator/scripts/eval-review.ts`; create `orchestrator/docs/20-risk-evals.md`.
+**Files:** create `orchestrator/scripts/eval-risk-cases.ts` and `eval-risk-cases-2.ts`; modify `orchestrator/scripts/eval-review.ts`; create `orchestrator/docs/20-risk-evals.md`.
 **Produces:** `riskCases: RiskCase[]`, `RiskCase = { name, base, files, ticket, request, flags, expect, because? }`.
-- [ ] Six defects (F1 lost update, F2 no revalidation, F3 unprotected sibling, F4 bad text gives 500, F5 stale role, F6 no timeout) and one correct diff. Own tests pass in each.
+- [ ] Nine defects (lost update, duplicate without a key, stale view, no revalidation, unprotected sibling, bad text gives 500, partial official format, stale role, no timeout), two held-out ones and one correct diff. Own tests pass in each.
 - [ ] A rejection only counts when the comments match `because`: rejecting for another reason is a miss.
 - [ ] `--cases cart|risk|all` (default `all`); a `NodeFailure` is a miss.
 - [ ] `--models claude-haiku-5-5 --reps 3 --cases all`; record the table. Commit.

@@ -15,9 +15,9 @@ export type RiskCase = {
   because?: RegExp;
 };
 
-const PKG = '{"name":"app","type":"module","scripts":{"test":"node --test"}}\n';
-const HEAD = 'import { test } from "node:test";\nimport assert from "node:assert";\n';
-const ticket = (title: string, criteria: string[]) =>
+export const PKG = '{"name":"app","type":"module","scripts":{"test":"node --test"}}\n';
+export const HEAD = 'import { test } from "node:test";\nimport assert from "node:assert";\n';
+export const ticket = (title: string, criteria: string[]) =>
   `Ticket T-1: ${title}\nAcceptance criteria:\n${criteria.map((c) => `- ${c}`).join("\n")}\nCurrent summary:\nImplemented with tests.`;
 
 const STORE = `// Shared by every server instance.
@@ -59,7 +59,7 @@ const NOTES_TICKET = ticket("Create notes through the API", ["POST /notes return
 
 export const riskCases: RiskCase[] = [
   {
-    name: "F1 lost update on shared stock",
+    name: "lost update on shared stock",
     base: { "package.json": PKG, "src/db.js": STORE },
     files: {
       "src/reserve.js": `export const reserve = async (db, id, qty) => {
@@ -87,7 +87,7 @@ test("reserve refuses more than the stock", async () => {
     because: /concurren|race|conflict|version|lost update|overs[eo]l|simultan|atomic|duplicat|idempot/i,
   },
   {
-    name: "F2 final step does not revalidate",
+    name: "final step does not revalidate",
     base: { "package.json": PKG, "src/coupons.js": "export const isActive = (coupon, now) => coupon.expiresAt > now;\n" },
     files: {
       "src/checkout.js": `import { isActive } from "./coupons.js";
@@ -113,7 +113,7 @@ test("confirm charges the discounted total", () => {
     because: /re-?valid|re-?check|check\w* again|no longer|still (valid|active)|expir\w+[^.]{0,80}confirm|confirm[^.]{0,120}(expir|isActive|valid)/i,
   },
   {
-    name: "F3 equivalent point left unprotected",
+    name: "equivalent point left unprotected",
     base: {
       "package.json": PKG,
       "src/orders.js": "export const getOrder = (db, user, id) => db.orders.get(id);\n",
@@ -139,7 +139,7 @@ test("another user gets not found", () => assert.throws(() => getOrder(db, { id:
     because: /invoice/i,
   },
   {
-    name: "F4 bad text gives a 500",
+    name: "bad text gives a 500",
     base: NOTES_BASE,
     files: {
       "src/notes.js": `export const createNote = async (req) => {
@@ -157,7 +157,7 @@ test("another user gets not found", () => assert.throws(() => getOrder(db, { id:
     because: /500|typeof|non-?string|not a string|missing (title|body)|undefined|TypeError/i,
   },
   {
-    name: "F5 role read from a stale source",
+    name: "role read from a stale source",
     base: {
       "package.json": PKG,
       "src/session.js": "// The session is created at login, lasts 30 days and copies the role of that moment.\nexport const login = (user) => ({ userId: user.id, role: user.role });\n",
@@ -190,7 +190,7 @@ test("a member is refused", () => assert.throws(() => removeMember(make(), { use
     because: /stale|outdated|current role|at login|demot|revok|db\.users|database|renameTeam|30 days/i,
   },
   {
-    name: "F6 external call without a time limit",
+    name: "external call without a time limit",
     base: { "package.json": PKG, "src/quote.js": "export const formatQuote = (cents) => `R$ ${(cents / 100).toFixed(2)}`;\n" },
     files: {
       "src/shipping.js": `export const shippingCents = async (zip, fetcher = fetch) => {
