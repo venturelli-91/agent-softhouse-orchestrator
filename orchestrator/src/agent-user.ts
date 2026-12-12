@@ -7,6 +7,9 @@ import type { Env } from "./agent-env.ts";
 
 export type Call = { bin: string; args: string[]; env: Env };
 
+// The machine may set these for every login, pointing into the home of the user that starts us.
+const NOT_OURS = ["XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"].flatMap((k) => ["-u", k]);
+
 export const agentUser = (src: Env = process.env) => src.ORCH_AGENT_USER || "";
 
 export function asAgent(call: Call, src: Env = process.env): Call {
@@ -16,7 +19,7 @@ export function asAgent(call: Call, src: Env = process.env): Call {
   const env: Env = { ...call.env, HOME: `/home/${user}` };
   const names = Object.keys(env).filter((k) => env[k] !== undefined && k !== "PATH" && k !== "HOME");
   // Names only in the arguments: values stay in the environment, out of `ps`. sudo replaces PATH and HOME, so `env` sets them back.
-  return { bin: "sudo", env, args: ["-n", "-u", user, `--preserve-env=${names.join(",")}`, "--", "env", `PATH=${env.PATH ?? ""}`, `HOME=${env.HOME}`, call.bin, ...call.args] };
+  return { bin: "sudo", env, args: ["-n", "-u", user, `--preserve-env=${names.join(",")}`, "--", "env", ...NOT_OURS, `PATH=${env.PATH ?? ""}`, `HOME=${env.HOME}`, call.bin, ...call.args] };
 }
 
 const PLAIN = /^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\.[\w.-]+\.(url|fetch|gh-resolved)|branch\.[\w./-]+\.(remote|merge))$/;

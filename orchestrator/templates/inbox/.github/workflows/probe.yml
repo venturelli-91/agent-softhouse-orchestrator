@@ -15,5 +15,9 @@ jobs:
         with:
           node-version: 24
       - run: bash isolate.sh
+      - name: The agent user can start the Claude CLI
+        run: |
+          npm install --global --silent "@anthropic-ai/claude-code@$(grep -oP 'CLAUDE_CODE_VERSION: "\K[^"]+' .github/workflows/orch.yml)"
+          sudo -n -u agent -- env -u XDG_CONFIG_HOME "PATH=$PATH" HOME=/home/agent claude --version
       - name: A new login shell picks up the group
         run: sudo -n -u "$USER" -g orch bash -c 'umask 007; mkdir /srv/orch/x && git -C /srv/orch/x init -q && sudo -n -u agent touch /srv/orch/x/from-agent && rm -rf /srv/orch/x && echo shared ok'
