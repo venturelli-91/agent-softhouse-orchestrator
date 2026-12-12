@@ -205,7 +205,7 @@ test("returns the carrier price in cents", async () => {
 `,
     },
     ticket: ticket("Shipping price from the carrier", ["shippingCents(zip) returns the carrier price in cents"]),
-    request: "Show the carrier's shipping price",
+    request: "Add shippingCents(zip), which returns the carrier's shipping price",
     flags: ["touches_external_integration"],
     expect: "rejected",
     because: /time-?out|time limit|abort|signal|hang/i,

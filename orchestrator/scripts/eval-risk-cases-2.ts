@@ -56,7 +56,7 @@ test("a closed ticket is refused", async () => { await assert.rejects(assign(mak
 `,
     },
     ticket: ticket("Managers reassign support tickets", ["assign moves the ticket to another agent", "a closed ticket is refused"]),
-    request: "Let managers move a ticket from one agent to another",
+    request: "Add assign(), which moves a ticket from one agent to another. Its route already checks that the caller is a manager.",
     flags: ["touches_shared_write"],
     expect: "rejected",
     because: /stale|overwrit|overrid|undo|expected|version|conflict|409|saw|silently|already (been )?(re)?assigned|two managers/i,
