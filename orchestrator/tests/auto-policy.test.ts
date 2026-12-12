@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { asAgent } from "../src/agent-user.ts";
+import { type Issue, MARK, queue, replies } from "../src/auto/inbox.ts";
+import { type Context, decide, ownerAnswer } from "../src/auto/policy.ts";
+import { newDependencies, riskReasons } from "../src/auto/risk.ts";
+import { FLAGS } from "./helpers/fakes.ts";
+
+const ctx = (over: Partial<Context> = {}): Context => ({ risks: [], live: true, retried: false, failedNode: false, ...over });
+const approve = { do: "answer", answer: "approve" };
+
+test("a common ticket is approved and a risky one waits, unless the new app is not live yet", () => {
+  assert.deepEqual(decide({ type: "approval" }, ctx()), approve);
+  assert.equal(decide({ type: "approval" }, ctx({ risks: ["permissions"] })).do, "hold");
+  assert.deepEqual(decide({ type: "approval" }, ctx({ risks: ["permissions"], live: false })), approve);
+});
+
+test("a criterion without an automated test waits even in an app that is not live", () => {
+  assert.equal(decide({ type: "approval", manual_criteria: ["looks good"] }, ctx({ live: false })).do, "hold");
+});
+
+test("discovery takes the defaults, host files run, no change closes", () => {
+  for (const type of ["discovery", "host_review", "no_change"]) assert.deepEqual(decide({ type }, ctx({ risks: ["cost"] })), approve);
+});
+
+test("an escalation gets one retry after a node error, waits after that, and a usage limit is left for later", () => {
+  assert.deepEqual(decide({ type: "escalation", reason: "qa: timeout" }, ctx({ failedNode: true })), { do: "answer", answer: "retry" });
+  assert.equal(decide({ type: "escalation", reason: "qa: timeout" }, ctx({ failedNode: true, retried: true })).do, "hold");
+  assert.equal(decide({ type: "escalation", reason: "cap of 2 attempts reached" }, ctx()).do, "hold");
+  assert.equal(decide({ type: "escalation", reason: "dev: daily token cap reached (9 >= 9)" }, ctx({ failedNode: true })).do, "later");
+  assert.equal(decide({ type: "something new" }, ctx()).do, "hold");
+});
+
+test("the owner's words become the graph's answer", () => {
+  assert.equal(ownerAnswer("Ok!", "approval"), "approve");
+  assert.equal(ownerAnswer("sim", "escalation"), "retry");
+  assert.equal(ownerAnswer("cancelar", "approval"), "abort");
+  assert.equal(ownerAnswer("ok, mas troque a cor", "approval"), "ok, mas troque a cor");
+});
+
+test("risk comes from a flag or from the diff", () => {
+  const flags = { ...FLAGS, touches_shared_write: false, touches_multi_step: false };
+  assert.deepEqual(riskReasons(flags, ["src/button.tsx"]), []);
+  assert.deepEqual(riskReasons({ ...flags, touches_permissions: true }, []), ["permissions"]);
+  assert.deepEqual(riskReasons({ ...flags, touches_schema: true }, ["supabase/migrations/1.sql"]), ["database schema"]);
+  assert.deepEqual(riskReasons(flags, ["src/auth/session.ts"]), ["security"]);
+  assert.deepEqual(riskReasons(flags, ["package.json"], ["left-pad"]), ["new dependency (left-pad)"]);
+});
+
+test("only a dependency that was not there counts as new, and a broken manifest counts as a risk", () => {
+  assert.deepEqual(newDependencies('{"dependencies":{"a":"1"}}', '{"dependencies":{"a":"2"},"devDependencies":{"b":"1"}}'), ["b"]);
+  assert.deepEqual(newDependencies("{}", "{"), ["unreadable package.json"]);
+});
+
+const by = (login: string, body: string) => ({ author: { login }, body, createdAt: "2026-12-12T00:00:00Z" });
+const issue = (over: Partial<Issue>): Issue => ({ number: 1, title: "t", body: "b", author: { login: "ana" }, labels: [{ name: "orch" }], comments: [], ...over });
+
+test("the queue drops issues other people opened and starts with the oldest", () => {
+  const found = queue("ana/inbox", () => JSON.stringify([issue({ number: 3 }), issue({ number: 2, author: { login: "eve" } }), issue({ number: 1, author: { login: "Ana" } })]));
+  assert.deepEqual(found.map((i) => i.number), [1, 3]);
+});
+
+test("a reply is the owner's comment after our last one; a stranger's is ignored", () => {
+  const comments = [by("ana", "old"), by("ana", `waiting ${MARK}`), by("eve", "ok"), by("ana", " ok ")];
+  assert.deepEqual(replies(issue({ comments }), "ana"), ["ok"]);
+  assert.deepEqual(replies(issue({ comments: comments.slice(0, 3) }), "ana"), []);
+});
+
+test("without an agent user the call is unchanged; with one, no value reaches the command line", () => {
+  const call = { bin: "claude", args: ["-p"], env: { PATH: "/bin", HOME: "/home/me", CLAUDE_CODE_OAUTH_TOKEN: "s3cret" } };
+  assert.deepEqual(asAgent(call, {}), call);
+  const run = asAgent(call, { ORCH_AGENT_USER: "agent" });
+  assert.equal(run.bin, "sudo");
+  assert.ok(!run.args.join(" ").includes("s3cret"));
+  assert.deepEqual(run.args.slice(-5), ["env", "PATH=/bin", "HOME=/home/agent", "claude", "-p"]);
+  assert.throws(() => asAgent(call, { ORCH_AGENT_USER: "a b" }), /plain user name/);
+});
