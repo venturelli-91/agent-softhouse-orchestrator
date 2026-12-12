@@ -50,11 +50,11 @@ test("an issue becomes merged PRs, a risky one waits for the owner, and their ok
     const quiet = auto();
     assert.equal(quiet.db.issue.comments.length, first.db.issue.comments.length, quiet.out);
 
-    quiet.db.issue.comments.push({ author: { login: "eve" }, body: "ok", createdAt: "" });
+    quiet.db.issue.comments.push({ author: { login: "eve" }, body: "ok", createdAt: String(quiet.db.issue.comments.length).padStart(3, "0") });
     writeFileSync(file, JSON.stringify(quiet.db));
     assert.equal(auto().db.prs[1].state, "OPEN", "a stranger's ok must not count");
 
-    quiet.db.issue.comments.push({ author: { login: "ana" }, body: "ok", createdAt: "" });
+    quiet.db.issue.comments.push({ author: { login: "ana" }, body: "ok", createdAt: String(quiet.db.issue.comments.length).padStart(3, "0") });
     writeFileSync(file, JSON.stringify(quiet.db));
     const last = auto();
     assert.deepEqual([last.db.prs[1].state, last.db.issue.state], ["MERGED", "CLOSED"], `${last.out}\n${last.said}`);

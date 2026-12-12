@@ -1,9 +1,10 @@
 // Repositories of `orch auto`: clone an existing one, or create a new one from a fixed skeleton. No model here.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { minimalEnv } from "../agent-env.ts";
-import { asAgent } from "../agent-user.ts";
+import { agentUser, asAgent, killAgent } from "../agent-user.ts";
+import { devNull } from "../git-safe.ts";
 import { safeGit, safeRemoteGit } from "../guardrails.ts";
 import { isWindows } from "../platform.ts";
 import type { Gh } from "./inbox.ts";
@@ -24,16 +25,22 @@ export function exists(slug: string, gh: Gh = appGh): boolean {
   }
 }
 
-export function clone(slug: string, dir: string, gh: Gh = appGh) {
-  if (existsSync(dir)) return;
-  mkdirSync(dirname(dir), { recursive: true });
-  gh("repo", "clone", slug, dir, "--", "-q");
+// Every path must be one this run made: the agent user can write in the work folder and could leave a link there.
+export function wipe(...paths: string[]) {
+  killAgent();
+  for (const p of paths) {
+    if (agentUser()) execFileSync("sudo", ["-n", "rm", "-rf", "--", p]);
+    else rmSync(p, { recursive: true, force: true, maxRetries: 5 });
+  }
 }
 
-// Nobody edits this clone by hand, so it always follows the remote's default branch.
-export function sync(dir: string) {
-  safeRemoteGit(dir, "fetch", "-q", "--prune", "origin");
-  safeGit(dir, "reset", "-q", "--hard", "@{u}");
+// A new clone for each delivery: nothing an earlier ticket left in .git (config, hooks, refs, worktrees) is trusted or kept.
+export function freshClone(slug: string, dir: string) {
+  wipe(dirname(dir));
+  mkdirSync(dirname(dir), { recursive: true });
+  if (agentUser() && realpathSync(dirname(dir)) !== dirname(dir)) throw new Error(`${dirname(dir)} is not where it should be`);
+  execFileSync("git", ["-c", `core.hooksPath=${devNull}`, "clone", "-q", "--template=", `https://github.com/${slug}.git`, dir],
+    { env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_CONFIG_NOSYSTEM: "1" }, stdio: "pipe" });
 }
 
 export const CI = `name: ci
@@ -107,9 +114,10 @@ const put = (file: string, text: string) => {
   writeFileSync(file, text);
 };
 
-// Builds the first commit in `dir`. Nothing is on GitHub yet, so a failure here leaves no trace there.
+// Builds the first commit in `dir`, a path that does not exist. Nothing is on GitHub yet, so a failure here leaves no trace there.
 export function scaffold(dir: string, idea: Idea, p: Plan) {
   const parent = dirname(dir);
+  wipe(parent);
   mkdirSync(parent, { recursive: true });
   run(parent, CREATE.replace(" app ", ` ${dir.slice(parent.length + 1)} `));
   for (const [file, text] of Object.entries(skeletonFiles(idea, p))) put(join(dir, file), text);
@@ -125,6 +133,7 @@ export function scaffold(dir: string, idea: Idea, p: Plan) {
 
 export function publishNew(slug: string, dir: string, visibility: Idea["visibility"], gh: Gh = appGh) {
   gh("repo", "create", slug, visibility === "public" ? "--public" : "--private");
+  process.env.ORCH_APP_SLUG = slug;
   safeGit(dir, "remote", "add", "origin", `https://github.com/${slug}.git`);
   safeRemoteGit(dir, "push", "-q", "-u", "origin", "main");
 }

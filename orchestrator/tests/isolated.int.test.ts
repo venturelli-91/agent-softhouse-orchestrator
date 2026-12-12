@@ -45,6 +45,7 @@ test("a program planted in the git config runs without the token, and the networ
   const log = readFileSync("/srv/orch/work/evil.log", "utf8");
   assert.ok(log.startsWith(`${process.env.ORCH_AGENT_USER}\n`));
   assert.ok(!log.includes("canary-token"));
+  process.env.ORCH_APP_SLUG = "ana/shop";
   assert.throws(() => guardRemote(dir), /filter\.evil\.clean/);
   execFileSync("sudo", ["rm", "-rf", dir, "/srv/orch/work/evil.log"]);
   rmSync(dir, { recursive: true, force: true });

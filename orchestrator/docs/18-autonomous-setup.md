@@ -36,7 +36,6 @@ Store it as `ORCH_GITHUB_TOKEN` in the inbox repo: Settings > Secrets and variab
 | Actions, Commit statuses | knowing that CI is green before the merge |
 | Deployments | knowing whether an app is live |
 
-To limit the reach, create a GitHub organization only for these apps and give the token access to that organization alone; that needs the inbox repository there too, because apps are created under the inbox owner.
 
 ## 4. Settings per app (optional)
 

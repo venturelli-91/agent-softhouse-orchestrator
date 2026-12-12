@@ -11,6 +11,9 @@ sudo chown "$USER":orch /srv/orch
 sudo chmod 2770 /srv/orch
 sudo setfacl -R -m g:orch:rwX,u:"$USER":rwX -d -m g:orch:rwX,u:"$USER":rwX /srv/orch
 chmod 700 "$HOME"
+# The runner image leaves its tool folders writable by everyone: a planted `node` or `gh` would run next to the token.
+sudo chmod -R o-w /opt /usr/share /usr/local
+echo agent | sudo tee -a /etc/cron.deny /etc/at.deny >/dev/null
 git config --global --add safe.directory '*'
 
 as_agent() { sudo -n -u agent -- "$@"; }
@@ -32,6 +35,17 @@ as_agent ls "$HOME" >/dev/null 2>&1 && fail "the agent user reads the runner's h
 as_agent env | grep -q ORCH_PROBE_SECRET && fail "the environment leaks through sudo"
 [ -n "${GITHUB_ENV:-}" ] && as_agent test -w "$GITHUB_ENV" && fail "the agent user writes to later steps"
 kill "$victim"
+IFS=: read -ra folders <<< "$PATH"
+for p in "${folders[@]}" /usr/share/git-core; do
+  writable=$(as_agent find -L "$p" -maxdepth 1 -writable -print -quit 2>/dev/null || true)
+  [ -z "$writable" ] || fail "the agent user can change $writable"
+  while [ "$p" != / ] && [ "$p" != . ]; do
+    as_agent test -w "$p" && fail "the agent user can change $p"
+    p=$(dirname "$p")
+  done
+done
+writable=$(as_agent find "$(dirname "$(dirname "$(command -v node)")")" /usr/share/git-core -writable ! -type l -print -quit 2>/dev/null || true)
+[ -z "$writable" ] || fail "the agent user can change $writable"
 as_agent node --version >/dev/null || fail "the agent user cannot run node"
 as_agent sh -c 'mkdir /srv/orch/probe && touch /srv/orch/probe/a' && rm -r /srv/orch/probe || fail "the two users cannot share /srv/orch"
 echo "isolation ok"

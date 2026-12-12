@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { guardRemote } from "./agent-user.ts";
+import { agentUser, guardRemote } from "./agent-user.ts";
+import { orchHome } from "./daily-cap.ts";
 import { safeGit, safeRemoteGit } from "./guardrails.ts";
 import { NodeFailure } from "./run-agent.ts";
 
@@ -13,8 +14,10 @@ export interface Publisher {
   merge?(m: { cwd: string; pr: string; sha: string; baseRepo?: string }): Promise<string>;
 }
 
+// A folder with no repo. On the cloud runner the agent user can write to the temp folder, so a repo could be planted there.
+const nowhere = () => (agentUser() ? orchHome() : tmpdir());
 const gh = (cwd: string, ...args: string[]) => {
-  if (cwd !== tmpdir()) guardRemote(cwd);
+  if (cwd !== nowhere()) guardRemote(cwd);
   return execFileSync("gh", args, { cwd, encoding: "utf8" }).trim();
 };
 
@@ -102,8 +105,10 @@ async function mergeGithub({ cwd, pr, sha, baseRepo }: Merge): Promise<string> {
   }
   // Outside any local repo: gh would otherwise try to check out the base branch here (and fail if another worktree has it).
   // No --admin and no --auto: branch protection on the remote still decides.
-  gh(tmpdir(), "pr", "ready", pr, ...repo);
-  gh(tmpdir(), "pr", "merge", pr, ...repo, "--squash", "--delete-branch", "--match-head-commit", sha);
+  // --repo keeps gh from touching a local branch at all.
+  const at = repo.length ? repo : ["--repo", pr.split("/").slice(3, 5).join("/")];
+  gh(nowhere(), "pr", "ready", pr, ...at);
+  gh(nowhere(), "pr", "merge", pr, ...at, "--squash", "--delete-branch", "--match-head-commit", sha);
   return `merged:${pr}`;
 }
 github.merge = mergeGithub;

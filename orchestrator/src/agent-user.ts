@@ -22,10 +22,16 @@ export function asAgent(call: Call, src: Env = process.env): Call {
   return { bin: "sudo", env, args: ["-n", "-u", user, `--preserve-env=${names.join(",")}`, "--", "env", ...NOT_OURS, `PATH=${env.PATH ?? ""}`, `HOME=${env.HOME}`, call.bin, ...call.args] };
 }
 
-const PLAIN = /^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\.[\w.-]+\.(url|fetch|gh-resolved)|branch\.[\w./-]+\.(remote|merge))$/;
+const PLAIN = /^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|branch\.[\w./-]+\.(remote|merge))$/;
 
-// The keys of a .git/config that are not plain repository data: filters, helpers, includes and ssh commands can all run a program.
-export function oddConfigKeys(text: string): string[] {
+// What in a .git/config is not plain data of a clone of `slug`. Filters, helpers, includes and ssh commands can run a program;
+// another URL or refspec would publish to, or build on, a repository nobody chose.
+export function oddConfigKeys(text: string, slug: string): string[] {
+  const origin: Record<string, string[]> = {
+    "remote.origin.url": [`https://github.com/${slug}.git`, `https://github.com/${slug}`],
+    "remote.origin.fetch": ["+refs/heads/*:refs/remotes/origin/*"],
+    "remote.origin.gh-resolved": ["base"],
+  };
   let section = "";
   const odd: string[] = [];
   for (const l of text.split("\n").map((x) => x.trim()).filter((x) => x && !/^[#;]/.test(x))) {
@@ -36,18 +42,31 @@ export function oddConfigKeys(text: string): string[] {
     }
     const m = /^([\w-]+)\s*=\s*(.*)$/.exec(l);
     const key = m ? `${section}.${m[1].toLowerCase()}` : l;
-    if (!m || !PLAIN.test(key) || (key.endsWith(".url") && !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(m[2]))) odd.push(key);
+    if (!m || !(PLAIN.test(key) || origin[key]?.includes(m[2]))) odd.push(key);
   }
   return odd;
 }
 
-// Before git or gh runs in an app's checkout with the token in reach: nothing of the agent user is alive to change it, and its config is plain.
-export function guardRemote(checkout: string, src: Env = process.env) {
+// One kill is not enough: a process that keeps forking can outlive it.
+export function killAgent(src: Env = process.env) {
   const user = agentUser(src);
   if (!user) return;
-  spawnSync("sudo", ["-n", "pkill", "-KILL", "-u", user]);
-  const odd = oddConfigKeys(readFileSync(join(checkout, ".git", "config"), "utf8"));
+  for (let i = 0; i < 50; i++) {
+    spawnSync("sudo", ["-n", "pkill", "-KILL", "-u", user]);
+    if (spawnSync("pgrep", ["-u", user]).status === 1) return;
+    spawnSync("sleep", ["0.1"]);
+  }
+  throw new Error(`processes of ${user} are still alive: refusing to go on`);
+}
+
+// Before git or gh runs in an app's checkout with the token in reach: nothing of the agent user is alive to change it, and its config is
+// a plain clone of the repo this run works on (ORCH_APP_SLUG, set by `orch auto`).
+export function guardRemote(checkout: string, src: Env = process.env) {
+  if (!agentUser(src)) return;
+  if (!src.ORCH_APP_SLUG) throw new Error("missing env: ORCH_APP_SLUG");
+  killAgent(src);
+  const odd = oddConfigKeys(readFileSync(join(checkout, ".git", "config"), "utf8"), src.ORCH_APP_SLUG);
   // It would make git read another config than the one checked above.
   if (existsSync(join(checkout, ".git", "commondir"))) odd.push("commondir");
-  if (odd.length) throw new Error(`.git/config has settings that could run a program (${odd.slice(0, 5).join(", ")}): refusing to use the network there`);
+  if (odd.length) throw new Error(`.git/config is not a plain clone of ${src.ORCH_APP_SLUG} (${odd.slice(0, 5).join(", ")}): refusing to use the network there`);
 }

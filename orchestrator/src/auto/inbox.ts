@@ -30,10 +30,16 @@ export function queue(inbox: string, gh: Gh = inboxGh): Issue[] {
   return z.array(Issue).parse(JSON.parse(raw)).filter((i) => same(i.author.login, ownerOf(inbox))).sort((a, b) => a.number - b.number);
 }
 
-// The owner's comments after our last one: the answer to what we asked.
-export function replies(issue: Issue, owner: string): string[] {
+export type Said = { answer: string; note: string; noteAt: string; at: string };
+
+// What the owner wrote after `since`, the date of the last comment already used. Only what came after our last comment can answer it:
+// an "ok" written before we asked is not an approval.
+export function replies(issue: Issue, owner: string, since = ""): Said {
   const last = issue.comments.findLastIndex((c) => c.body.includes(MARK));
-  return issue.comments.slice(last + 1).filter((c) => same(c.author.login, owner)).map((c) => c.body.trim()).filter(Boolean);
+  const mine = issue.comments.map((c, i) => ({ ...c, late: i > last })).filter((c) => same(c.author.login, owner) && !c.body.includes(MARK) && c.createdAt > since && c.body.trim());
+  const join = (cs: typeof mine) => cs.map((c) => c.body.trim()).join("\n\n");
+  const early = mine.filter((c) => !c.late);
+  return { answer: join(mine.filter((c) => c.late)), note: join(early), noteAt: early.at(-1)?.createdAt ?? since, at: mine.at(-1)?.createdAt ?? since };
 }
 
 export const say = (inbox: string, n: number, text: string, gh: Gh = inboxGh) => void gh("issue", "comment", String(n), "--repo", inbox, "--body", `${text}\n\n${MARK}`);

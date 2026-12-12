@@ -8,7 +8,8 @@ import { devNullPath } from "./platform.ts";
 // On Windows, os.devNull (a \\.\nul path) is not valid for git; use NUL.
 export const devNull = devNullPath();
 
-// Host-side git over a repo the agent touched: no fsmonitor, pager, system config or external diff.
+// Host-side git over a repo the agent touched: no fsmonitor, pager, system config or external diff, and no replace refs (they would show
+// a clean diff for the commit that is really pushed).
 export function safeGit(cwd: string, ...args: string[]): string {
   return agentUser() ? runIsolated(cwd, args) : run(cwd, {}, args);
 }
@@ -16,14 +17,14 @@ export function safeGit(cwd: string, ...args: string[]): string {
 // Agent-written code can rewrite a worktree's .git, so on the cloud runner local git runs as the agent user too, with no token in its environment.
 function runIsolated(cwd: string, args: string[]): string {
   const git = ["-c", "safe.directory=*", "-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-c", `core.hooksPath=${devNull}`, ...args];
-  const env = { PATH: process.env.PATH, LANG: process.env.LANG, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: devNull, GIT_EXTERNAL_DIFF: "", GIT_TERMINAL_PROMPT: "0" };
+  const env = { PATH: process.env.PATH, LANG: process.env.LANG, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: devNull, GIT_EXTERNAL_DIFF: "", GIT_TERMINAL_PROMPT: "0", GIT_NO_REPLACE_OBJECTS: "1" };
   const call = asAgent({ bin: "git", args: git, env });
   return execFileSync(call.bin, call.args, { cwd, env: call.env as NodeJS.ProcessEnv, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 }).trimEnd();
 }
 
 const run = (cwd: string, extraEnv: NodeJS.ProcessEnv, args: string[]) =>
   execFileSync("git", ["-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-c", `core.hooksPath=${devNull}`, ...args], {
-    cwd, env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_EXTERNAL_DIFF: "", GIT_TERMINAL_PROMPT: "0", ...extraEnv }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024,
+    cwd, env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_EXTERNAL_DIFF: "", GIT_TERMINAL_PROMPT: "0", GIT_NO_REPLACE_OBJECTS: "1", ...extraEnv }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024,
   }).trimEnd();
 
 // Network git on the main checkout: no hooks, and plain `ssh` (env wins over a core.sshCommand an agent could have written).

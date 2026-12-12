@@ -61,9 +61,12 @@ test("the queue drops issues other people opened and starts with the oldest", ()
 });
 
 test("a reply is the owner's comment after our last one; a stranger's is ignored", () => {
-  const comments = [by("ana", "old"), by("ana", `waiting ${MARK}`), by("eve", "ok"), by("ana", " ok ")];
-  assert.deepEqual(replies(issue({ comments }), "ana"), ["ok"]);
-  assert.deepEqual(replies(issue({ comments: comments.slice(0, 3) }), "ana"), []);
+  const comments = [by("ana", "old"), by("ana", `waiting ${MARK}`), by("eve", "ok"), by("ana", " ok ")].map((c, i) => ({ ...c, createdAt: `t${i}` }));
+  assert.deepEqual(replies(issue({ comments }), "ana"), { answer: "ok", note: "old", noteAt: "t0", at: "t3" });
+  assert.deepEqual(replies(issue({ comments: comments.slice(0, 3) }), "ana", "t0"), { answer: "", note: "", noteAt: "t0", at: "t0" });
+  // Written while a run worked, before it asked something: kept, but never taken as the answer.
+  const during = [by("ana", "ok"), by("bot", `waiting ${MARK}`)].map((c, i) => ({ ...c, createdAt: `t${i}` }));
+  assert.deepEqual(replies(issue({ comments: during }), "ana"), { answer: "", note: "ok", noteAt: "t0", at: "t0" });
 });
 
 test("without an agent user the call is unchanged; with one, no value reaches the command line", () => {
@@ -88,11 +91,13 @@ test("only a plain git config is trusted with the network", () => {
 \tremote = origin
 \tmerge = refs/heads/main
 `;
-  assert.deepEqual(oddConfigKeys(plain), []);
-  assert.deepEqual(oddConfigKeys(plain.replaceAll("\n", "\r\n")), []);
+  assert.deepEqual(oddConfigKeys(plain, "ana/shop"), []);
+  assert.deepEqual(oddConfigKeys(plain.replaceAll("\n", "\r\n"), "ana/shop"), []);
   for (const [extra, key] of [
     ['[core]\n\tsshCommand = evil', "core.sshcommand"], ['[filter "x"]\n\tclean = evil', "filter.x.clean"], ["[credential]\n\thelper = !evil", "credential.helper"],
     ["[include]\n\tpath = /tmp/evil", "include.path"], ['[remote "origin"]\n\turl = ext::sh -c evil', "remote.origin.url"], ["[core] sshCommand = evil", "[core] sshCommand = evil"],
+    ['[remote "origin"]\n\turl = https://github.com/ana/live.git', "remote.origin.url"], ['[remote "origin"]\n\tfetch = +refs/heads/x:refs/remotes/origin/main', "remote.origin.fetch"],
+    ['[remote "other"]\n\turl = https://github.com/ana/shop.git', "remote.other.url"],
   ])
-    assert.ok(oddConfigKeys(`${plain}${extra}\n`).includes(key), extra);
+    assert.ok(oddConfigKeys(`${plain}${extra}\n`, "ana/shop").includes(key), extra);
 });

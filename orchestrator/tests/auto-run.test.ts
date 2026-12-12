@@ -8,7 +8,9 @@ import { Ticket, type T } from "../src/ticket.ts";
 const issue = { number: 7, title: "List", body: "", author: { login: "ana" }, labels: [], comments: [] };
 const line = (title: string) => ({ title, request: `do ${title}`, criteria: ["it works"] });
 const plan = { name: "my-list", problem: "ppp", users: "uuu", scope_in: ["x"], scope_out: [], stories: [], decisions: [{ question: "Where?", decision: "Browser", why: "simple" }], backlog: [line("one"), line("two")] };
-const fresh = (): IdeaState => ({ slug: "ana/my-list", dir: "d", created: false, plan: structuredClone(plan), at: 0, held: "", retried: [] });
+const fresh = (): IdeaState => ({ slug: "ana/my-list", dir: "d", created: false, plan: structuredClone(plan), at: 0, held: "", seen: "", retried: [] });
+const none = { answer: "", note: "", noteAt: "", at: "" };
+const ans = (answer: string) => ({ ...none, answer, at: "t9" });
 
 // A graph whose tickets go through the given pauses, one per answer, and then end as `end`.
 function world(pauses: Record<string, (Pause & { status?: string; failed_node?: string })[]>, over: Partial<Deps> = {}, end: Partial<T> = {}) {
@@ -40,7 +42,7 @@ const answers = (calls: string[][]) => calls.filter((c) => c[0] === "approve").m
 
 test("an idea without risk goes from plan to every delivery merged, and the issue closes", async () => {
   const w = world({ "I7-1": [{ type: "approval" }], "I7-2": [{ type: "approval" }] });
-  assert.equal(await conduct(issue, null, [], w.deps), "done");
+  assert.equal(await conduct(issue, null, none, w.deps), "done");
   assert.deepEqual(w.calls.map((c) => c[0]), ["run", "approve", "run", "approve"]);
   assert.match(w.said[0], /Where\? → \*\*Browser\*\*/);
   assert.equal(w.said.at(-1), "CLOSED");
@@ -48,73 +50,73 @@ test("an idea without risk goes from plan to every delivery merged, and the issu
 
 test("a risky delivery waits without an answer, and the owner's ok in a later run moves it on", async () => {
   const w = world({ "I7-1": [{ type: "approval" }] }, { risks: (t) => (t.id === "I7-1" ? ["permissions"] : []) });
-  assert.equal(await conduct(issue, null, [], w.deps), "waiting");
+  assert.equal(await conduct(issue, null, none, w.deps), "waiting");
   assert.match(w.said.at(-1)!, /permissions[\s\S]*https:\/\/pr\/1/);
   const spoken = w.said.length;
-  assert.equal(await conduct(issue, w.state(), [], w.deps), "waiting");
+  assert.equal(await conduct(issue, w.state(), none, w.deps), "waiting");
   assert.equal(w.said.length, spoken, "a run without news must not comment again");
-  assert.equal(await conduct(issue, w.state(), ["ok"], w.deps), "done");
+  assert.equal(await conduct(issue, w.state(), ans("ok"), w.deps), "done");
   assert.deepEqual(answers(w.calls), ["approve"]);
 });
 
 test("merging the held PR on GitHub counts as the answer", async () => {
   const w = world({ "I7-1": [{ type: "approval" }] }, { risks: () => ["cost"] });
-  await conduct(issue, null, [], w.deps);
+  await conduct(issue, null, none, w.deps);
   w.deps.prMerged = () => true;
-  assert.equal(await conduct(issue, w.state(), [], w.deps), "done");
+  assert.equal(await conduct(issue, w.state(), none, w.deps), "done");
 });
 
 test("the owner's text reaches the dev as an instruction, and one answer is used only once", async () => {
   const w = world({ "I7-1": [{ type: "approval" }, { type: "approval" }] }, { risks: () => ["cost"] });
-  await conduct(issue, null, [], w.deps);
-  assert.equal(await conduct(issue, w.state(), ["use blue"], w.deps), "waiting");
+  await conduct(issue, null, none, w.deps);
+  assert.equal(await conduct(issue, w.state(), ans("use blue"), w.deps), "waiting");
   assert.deepEqual(answers(w.calls), ["use blue"]);
 });
 
 test("a node error is retried once and then waits", async () => {
   const boom = { type: "escalation", status: "escalated", failed_node: "qa", reason: "qa: timeout" };
   const w = world({ "I7-1": [boom, boom] });
-  assert.equal(await conduct(issue, null, [], w.deps), "waiting");
+  assert.equal(await conduct(issue, null, none, w.deps), "waiting");
   assert.deepEqual(answers(w.calls), ["retry"]);
 });
 
 test("a usage limit stops quietly and the next run continues the same ticket", async () => {
   const w = world({ "I7-1": [{ type: "escalation", status: "escalated", failed_node: "dev", reason: "dev: daily token cap reached" }] });
-  assert.equal(await conduct(issue, null, [], w.deps), "later");
+  assert.equal(await conduct(issue, null, none, w.deps), "later");
   assert.equal(w.said.length, 1);
   assert.equal(w.state().held, "");
 });
 
 test("the run after a usage limit tries the same ticket again instead of stopping for good", async () => {
   const w = world({ "I7-1": [{ type: "escalation", status: "escalated", failed_node: "dev", reason: "dev: daily token cap reached" }] });
-  await conduct(issue, null, [], w.deps);
-  assert.equal(await conduct(issue, w.state(), [], w.deps), "done");
+  await conduct(issue, null, none, w.deps);
+  assert.equal(await conduct(issue, w.state(), none, w.deps), "done");
   assert.deepEqual(answers(w.calls), ["retry"]);
 });
 
 test("a comment made while a ticket is under way is kept for the next delivery", async () => {
   const w = world({ "I7-1": [{ type: "escalation", status: "escalated", failed_node: "dev", reason: "dev: daily token cap reached" }] });
-  await conduct(issue, null, [], w.deps);
-  await conduct(issue, w.state(), ["prefer green"], w.deps);
+  await conduct(issue, null, none, w.deps);
+  await conduct(issue, w.state(), ans("prefer green"), w.deps);
   assert.match(w.calls.filter((c) => c[0] === "run")[1][1], /prefer green/);
 });
 
 test("a comment made while nothing waits goes into the next delivery", async () => {
   const w = world({});
-  await conduct(issue, fresh(), ["prefer green"], w.deps);
+  await conduct(issue, fresh(), ans("prefer green"), w.deps);
   assert.match(w.calls[0][1], /wins over the text above:\nprefer green/);
   assert.doesNotMatch(w.calls[1][1], /prefer green/);
 });
 
 test("defaults taken for open questions are told to the owner", async () => {
   const w = world({ "I7-1": [{ type: "discovery", questions: [{ question: "Which color?", default: "blue" }] }] });
-  await conduct(issue, null, [], w.deps);
+  await conduct(issue, null, none, w.deps);
   assert.ok(w.said.some((t) => t.includes("Which color? → **blue**")));
 });
 
 test("a ticket that cannot start reports why and waits", async () => {
   const w = world({}, { load: async () => null, orch: () => ({ ok: false, out: "base is red before any agent ran" }) });
-  assert.equal(await conduct(issue, null, [], w.deps), "waiting");
+  assert.equal(await conduct(issue, null, none, w.deps), "waiting");
   assert.match(w.said.at(-1)!, /base is red/);
 });
 
@@ -124,28 +126,58 @@ test("a change asked after a failed start goes into the new request", async () =
   const { load, orch } = w.deps;
   w.deps.load = async (id) => (ready ? load(id) : null);
   w.deps.orch = (...a) => (ready ? orch(...a) : { ok: false, out: "base is red" });
-  await conduct(issue, null, [], w.deps);
+  await conduct(issue, null, none, w.deps);
   ready = true;
-  await conduct(issue, w.state(), ["skip the login part"], w.deps);
+  await conduct(issue, w.state(), ans("skip the login part"), w.deps);
   assert.match(w.calls[0][1], /skip the login part/);
 });
 
 test("a repo that keeps the merge with the owner waits for it before the next delivery", async () => {
   const w = world({ "I7-1": [{ type: "approval" }], "I7-2": [{ type: "approval" }] }, {}, { merge: "pr" });
-  assert.equal(await conduct(issue, null, [], w.deps), "waiting");
+  assert.equal(await conduct(issue, null, none, w.deps), "waiting");
   assert.equal(w.calls.filter((c) => c[0] === "run").length, 1);
 });
 
 test("a degraded deploy is rolled back and the idea waits", async () => {
   const w = world({ "I7-1": [{ type: "approval" }] }, {}, { status: "deployed", summary: "deploy degraded: http 500; incident INC-1 opened, rollback proposed -> orch rollback INC-1" });
-  assert.equal(await conduct(issue, null, [], w.deps), "waiting");
+  assert.equal(await conduct(issue, null, none, w.deps), "waiting");
   assert.deepEqual(w.calls.at(-1), ["rollback", "INC-1"]);
   assert.match(w.said.at(-1)!, /versão anterior/);
 });
 
+test("an ok given to an error does not approve the risky merge that comes next", async () => {
+  const w = world({ "I7-1": [{ type: "approval" }] }, { risks: () => ["permissions"] });
+  w.deps.orch("run", "r", "--repo", "d", "--id", "I7-1");
+  assert.equal(await conduct(issue, { ...fresh(), held: "error" }, ans("ok"), w.deps), "waiting");
+  assert.deepEqual(answers(w.calls), []);
+  assert.match(w.said.at(-1)!, /permissions/);
+});
+
+test("an answer is kept when the delivery could not start", async () => {
+  const w = world({}, { sync: () => { throw new Error("network"); } });
+  const held = { ...fresh(), held: "start" };
+  await assert.rejects(conduct(issue, held, ans("ok"), w.deps), /network/);
+  assert.throws(() => w.state().seen, "nothing was saved, so the next run reads the answer again");
+});
+
+test("after a failed deploy nothing starts until the owner answers", async () => {
+  const w = world({ "I7-1": [{ type: "approval" }] }, { prMerged: () => true }, { status: "deployed", summary: "deploy degraded: http 500; incident INC-1 opened, rollback proposed -> orch rollback INC-1" });
+  await conduct(issue, null, none, w.deps);
+  const runs = w.calls.length;
+  assert.equal(await conduct(issue, w.state(), none, w.deps), "waiting");
+  assert.equal(w.calls.length, runs);
+});
+
+test("a change asked while a merge is the owner's is kept for the next delivery", async () => {
+  const w = world({ "I7-1": [{ type: "approval" }] }, {}, { merge: "pr" });
+  await conduct(issue, null, none, w.deps);
+  assert.equal(await conduct(issue, w.state(), ans("make it green"), w.deps), "waiting");
+  assert.equal(w.state().note, "make it green");
+});
+
 test("a graph that never stops asking ends as a wait", async () => {
   const w = world({ "I7-1": Array.from({ length: 40 }, () => ({ type: "host_review" })) });
-  assert.equal(await conduct(issue, null, [], w.deps), "waiting");
+  assert.equal(await conduct(issue, null, none, w.deps), "waiting");
 });
 
 const form = (idea: string, repo: string, vis: string) => `### Ideia\n\n${idea}\n\n### Repositório\n\n${repo}\n\n### Visibilidade\n\n${vis}`;

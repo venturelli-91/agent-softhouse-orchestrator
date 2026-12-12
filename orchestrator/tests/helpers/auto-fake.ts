@@ -16,22 +16,19 @@ const db = (): { issue: object & { comments: object[]; state: string }; prs: Pr[
 const real = cp.execFileSync;
 const git = (...a: string[]) => real("git", ["-c", "safe.directory=*", "-c", "core.hooksPath=/dev/null", "-C", bare, ...a], { encoding: "utf8", stdio: "pipe" }).trim();
 
-function gh(args: string[], cwd?: string): string {
+function gh(args: string[]): string {
   const d = db();
   const save = () => writeFileSync(file, JSON.stringify(d));
   const opt = (n: string) => args[args.indexOf(n) + 1];
   const pr = d.prs.find((p) => p.url === args[2]);
   switch (`${args[0]} ${args[1]}`) {
     case "issue list": return JSON.stringify(d.issue.state === "OPEN" ? [d.issue] : []);
-    case "issue comment": d.issue.comments.push({ author: { login: "github-actions" }, body: opt("--body"), createdAt: "" }); save(); return "";
+    case "issue comment": d.issue.comments.push({ author: { login: "github-actions" }, body: opt("--body"), createdAt: String(d.issue.comments.length).padStart(3, "0") }); save(); return "";
     case "issue close": d.issue.state = "CLOSED"; save(); return "";
     case "repo view": return '{"name":"shop"}';
-    case "repo clone":
-      real("git", ["clone", "-q", `${url}.git`, args[3]], { stdio: "pipe", cwd });
-      return "";
     case "pr list": return "[]";
     case "pr create": {
-      const made = { url: `${url}/pull/${d.prs.length + 1}`, headRefOid: git("rev-parse", opt("--head")), state: "OPEN", body: opt("--body") };
+      const made = { url: `${url}/pull/${d.prs.length + 1}`, headRefOid: git("rev-parse", opt("--head").replace(/^[^:]*:/, "")), state: "OPEN", body: opt("--body") };
       d.prs.push(made); save(); return made.url;
     }
     case "pr view": return JSON.stringify(pr);
@@ -42,7 +39,7 @@ function gh(args: string[], cwd?: string): string {
   if (args[0] === "api") return "[]";
   throw new Error(`fake gh: ${args.join(" ")}`);
 }
-cp.execFileSync = ((bin: string, args: string[], o: { cwd?: string }) => (bin === "gh" ? gh(args, o?.cwd) : real(bin, args, o as never))) as never;
+cp.execFileSync = ((bin: string, args: string[], o: object) => (bin === "gh" ? gh(args) : real(bin, args, o as never))) as never;
 syncBuiltinESMExports();
 
 const n = () => db().prs.length + 1;

@@ -1,11 +1,11 @@
 // `orch auto`: works through the open ideas of the inbox repo, unattended. One process, one idea at a time.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseIdea } from "../../src/auto/idea.ts";
 import { finish, ownerOf, queue, replies, say } from "../../src/auto/inbox.ts";
 import { kickoff } from "../../src/auto/kickoff.ts";
-import { appGh, clone, exists, isLive, publishNew, scaffold, sync } from "../../src/auto/repo.ts";
+import { appGh, exists, freshClone, isLive, publishNew, scaffold, wipe } from "../../src/auto/repo.ts";
 import { newDependencies, riskReasons } from "../../src/auto/risk.ts";
 import { conduct, type IdeaState } from "../../src/auto/run.ts";
 import { dailyCapReached, workRoot } from "../../src/daily-cap.ts";
@@ -27,7 +27,8 @@ function risksOf(t: T): string[] {
   const head = t.approved_sha || `ticket/${t.id}`;
   const files = safeGit(t.repo, "-c", "core.quotePath=false", "diff", "--name-only", "-z", "--no-renames", t.base, head).split("\0").filter(Boolean);
   const added = files.filter((f) => /(^|\/)package\.json$/.test(f)).flatMap((f) => newDependencies(show(t.repo, t.base, f), show(t.repo, head, f)));
-  return riskReasons(t.flags, files, added);
+  // The throwaway runner may run these files, so the graph's pause for them is answered alone; what reaches the app still waits.
+  return [...riskReasons(t.flags, files, added), ...(t.host_approved.length ? ["files that run code on the machine (scripts, dependencies, CI)"] : [])];
 }
 
 // Settings of one app: ours first, then what the owner wrote for it in the inbox repo's config.json. The app's own .orchestrator.json wins over both.
@@ -37,7 +38,7 @@ function configure(home: string, dir: string, slug: string, own: Record<string, 
   for (const k of ["webcheck", "load"]) if (k in mine) throw new Error(`${k} is not supported by orch auto yet`);
   const file = join(home, "config.json");
   const all = json(file) ?? {};
-  const defaults = { merge: "auto", publisher: "github", install: existsSync(join(dir, "package-lock.json")) };
+  const defaults = { merge: "auto", publisher: "github", base_repo: slug, install: existsSync(join(dir, "package-lock.json")) };
   all.repos = { ...all.repos, [resolve(dir)]: { ...defaults, ...mine } };
   writeFileSync(file, JSON.stringify(all, null, 1));
 }
@@ -53,44 +54,59 @@ export async function auto(c: Ctx) {
   for (const issue of queue(inbox)) {
     if (dailyCapReached() || Date.now() > stopAt) break;
     const file = join(dir, `${issue.number}.json`);
-    const known = json(file) as IdeaState | { error: true } | null;
-    const said = replies(issue, owner);
-    if (known && "error" in known && !said.length) continue;
+    type Saved = IdeaState | { error: true; seen: string };
+    const idea = () => {
+      const saved = json(file) as Saved | null;
+      return saved && !("error" in saved) ? saved : null;
+    };
+    const known = idea();
+    const said = replies(issue, owner, (json(file) as Saved | null)?.seen);
+    if (existsSync(file) && !known && said.at === (json(file) as Saved).seen) continue;
     const speak = (text: string) => say(inbox, issue.number, text);
+    // One folder per idea, so wiping it never touches another idea's ticket.
+    const apps = join(workRoot(), "apps", String(issue.number));
+    const worktrees = () => {
+      const all = join(workRoot(), "worktrees");
+      return existsSync(all) ? readdirSync(all).filter((w) => w.startsWith(`I${issue.number}-`)).map((w) => join(all, w)) : [];
+    };
+    const checkout = (slug: string, at: string) => {
+      wipe(...worktrees());
+      freshClone(slug, at);
+      process.env.ORCH_APP_SLUG = slug;
+      configure(c.home, at, slug, own);
+    };
     try {
-      const outcome = await conduct(issue, known && !("error" in known) ? known : null, known && !("error" in known) ? said : [], {
+      const outcome = await conduct(issue, known, said, {
         say: speak,
-        finish: () => finish(inbox, issue.number),
+        finish: () => {
+          finish(inbox, issue.number);
+          wipe(apps, ...worktrees());
+        },
         save: (s) => writeFileSync(file, JSON.stringify(s, null, 1)),
         start: async () => {
-          const idea = parseIdea(issue, owner, said);
-          const apps = join(workRoot(), "apps");
+          const idea = parseIdea(issue, owner, [said.note, said.answer].filter(Boolean));
+          const state = { at: 0, held: "", seen: "", retried: [] };
           if (idea.repo) {
             const slug = `${owner}/${idea.repo}`;
             if (!exists(slug)) throw new Error(`não encontrei o repositório ${slug}`);
             const at = join(apps, idea.repo);
-            clone(slug, at);
-            sync(at);
-            const plan = await kickoff(idea, at, false);
-            return { slug, dir: at, created: false, plan, at: 0, held: "", retried: [] };
+            checkout(slug, at);
+            return { ...state, slug, dir: at, created: false, plan: await kickoff(idea, at, false) };
           }
           // An empty folder: the planner must not read the other apps.
           const empty = join(workRoot(), "empty");
           mkdirSync(empty, { recursive: true });
           const plan = await kickoff(idea, empty, true);
           let name = plan.name;
-          for (let n = 2; exists(`${owner}/${name}`) || existsSync(join(apps, name)); n++) name = `${plan.name}-${n}`;
+          for (let n = 2; exists(`${owner}/${name}`); n++) name = `${plan.name}-${n}`;
           const at = join(apps, name);
           scaffold(at, idea, { ...plan, name });
           publishNew(`${owner}/${name}`, at, idea.visibility);
-          return { slug: `${owner}/${name}`, dir: at, created: true, plan: { ...plan, name }, at: 0, held: "", retried: [] };
+          return { ...state, slug: `${owner}/${name}`, dir: at, created: true, plan: { ...plan, name } };
         },
-        sync: (s) => {
-          sync(s.dir);
-          configure(c.home, s.dir, s.slug, own);
-        },
+        sync: (s) => checkout(s.slug, s.dir),
         orch: (...args) => {
-          const r = spawnSync(process.execPath, [...process.execArgv, join(import.meta.dirname, "..", "orch.ts"), ...args], { encoding: "utf8", env: { ...process.env, ORCH_AUTO: "1" }, maxBuffer: 64 * 1024 * 1024 });
+          const r = spawnSync(process.execPath, [...process.execArgv, join(import.meta.dirname, "..", "orch.ts"), ...args], { encoding: "utf8", env: { ...process.env, ORCH_AUTO: "1", ORCH_APP_SLUG: idea()?.slug }, maxBuffer: 64 * 1024 * 1024 });
           const out = `${r.stdout ?? ""}${r.stderr ?? ""}`;
           console.log(`orch ${args[0]} ${args[0] === "run" ? "" : args[1]} -> ${r.status}`);
           return { ok: r.status === 0, out };
@@ -110,8 +126,10 @@ export async function auto(c: Ctx) {
       const limit = /daily token cap|usage limit|hit your .*limit/i.test((e as Error).message);
       console.error(`#${issue.number}: ${(e as Error).message}`);
       if (limit) break;
-      if (!known) writeFileSync(file, JSON.stringify({ error: true }));
-      const text = known && !("error" in known)
+      // The plan may already be saved: an error after it must not make the idea start over.
+      const planned = idea();
+      if (!planned) writeFileSync(file, JSON.stringify({ error: true, seen: said.at }));
+      const text = planned
         ? `Parei por um erro e tento de novo na próxima execução: ${(e as Error).message.slice(0, 600)}`
         : `Não consegui seguir: ${(e as Error).message.slice(0, 600)}\n\nCorrija a issue, se for o caso, e comente aqui para eu tentar de novo.`;
       if (!issue.comments.at(-1)?.body.startsWith(text)) speak(text);

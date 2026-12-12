@@ -2,8 +2,7 @@
 // Everything that touches the world comes in as `Deps`, so the whole flow is tested without a model or GitHub.
 import { DONE } from "../ticket-store.ts";
 import type { T } from "../ticket.ts";
-import type { Idea } from "./idea.ts";
-import type { Issue } from "./inbox.ts";
+import type { Issue, Said } from "./inbox.ts";
 import { type Plan, requestOf } from "./kickoff.ts";
 import { decide, LIMIT, ownerAnswer, type Pause } from "./policy.ts";
 
@@ -13,7 +12,8 @@ export type IdeaState = {
   created: boolean;
   plan: Plan;
   at: number; // backlog line in progress
-  held: string; // type of the pause waiting for the owner, "" when none
+  held: string; // what waits for the owner: a pause type, or start, error, loop, merge, incident; "" when nothing
+  seen: string; // date of the last owner comment already used
   note?: string; // what the owner wrote while nothing waited for them; goes into the next delivery
   retried: string[]; // `<ticket>:<node>` that already got the one retry
 };
@@ -49,10 +49,11 @@ function planned(s: IdeaState) {
 
 const HOW = "Responda `ok` para seguir, `cancelar` para desistir desta entrega, ou escreva o que mudar.";
 
-export async function conduct(issue: Issue, known: IdeaState | null, said: string[], d: Deps): Promise<Outcome> {
+export async function conduct(issue: Issue, known: IdeaState | null, said: Said, d: Deps): Promise<Outcome> {
   let s = known;
   if (!s) {
     s = await d.start();
+    s.seen = said.at;
     d.save(s);
     d.say(planned(s));
   }
@@ -69,10 +70,25 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: strin
     d.save(state);
     d.say(text);
   };
-  let reply = said.join("\n\n");
-  if (reply && !state.held) {
-    state.note = [state.note, reply].filter(Boolean).join("\n\n");
+  let reply = known ? said.answer : "";
+  const addNote = (text: string) => {
+    if (text && ownerAnswer(text, "approval") !== "approve") state.note = [state.note, text].filter(Boolean).join("\n\n");
+  };
+  // Uses the reply up: from the next save on it is not read again.
+  const take = (type: string) => {
+    const a = ownerAnswer(reply, type);
     reply = "";
+    state.seen = said.at;
+    return a;
+  };
+  if (known && said.note) {
+    addNote(said.note);
+    state.seen = said.noteAt;
+    d.save(state);
+  }
+  if (reply && !state.held) {
+    addNote(reply);
+    take("approval");
     d.save(state);
     d.say("Anotado. Vale a partir da próxima entrega que eu começar.");
   }
@@ -83,26 +99,42 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: strin
     const id = `I${issue.number}-${state.at + 1}`;
     let cur = await d.load(id);
     const resumed = !!cur;
+    let cancel = false;
 
     if (state.held === "merge") {
-      if (!reply && !(cur && d.prMerged(cur.ticket))) return "waiting";
-      reply = "";
-      next(`Entrega **${name}** concluída.`);
+      if (cur && d.prMerged(cur.ticket)) {
+        next(`Entrega **${name}** concluída.`);
+        continue;
+      }
+      if (!reply) return "waiting";
+      const a = take("approval");
+      if (a === "approve" || a === "abort") {
+        next(a === "approve" ? `Entrega **${name}** concluída.` : `Deixei **${name}** de lado, como você pediu. O PR continua aberto.`);
+        continue;
+      }
+      addNote(a);
+      return wait("merge", `Anotado para a próxima entrega. **${name}** ainda espera o seu merge: ${cur ? prOf(cur.ticket) : ""}`);
+    }
+    if (state.held === "incident") {
+      if (!reply) return "waiting";
+      const a = take("approval");
+      if (a !== "abort") addNote(a);
+      next(`Seguindo depois de **${name}**.`);
       continue;
     }
     if (!cur) {
       if (state.held && !reply) return "waiting";
-      if (/^(fechar|fecha|cancelar|cancela)[.!]*$/i.test(reply)) {
-        reply = "";
-        next(`Pulei **${name}**, como você pediu.`);
-        continue;
-      }
       if (d.late()) return "later";
-      state.held = "";
-      // Anything but a plain "ok" tells what to change in the request.
-      if (reply && ownerAnswer(reply, "approval") !== "approve") state.note = [state.note, reply].filter(Boolean).join("\n\n");
-      reply = "";
+      if (state.held) {
+        const a = take("approval");
+        if (a === "abort") {
+          next(`Pulei **${name}**, como você pediu.`);
+          continue;
+        }
+        addNote(a);
+      }
       d.sync(state);
+      state.held = "";
       const request = requestOf(line) + (state.note ? `\n\nNote from the CEO, which wins over the text above:\n${state.note}` : "");
       const r = d.orch("run", request, "--repo", state.dir, "--id", id);
       cur = await d.load(id);
@@ -116,13 +148,23 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: strin
 
     for (let step = 0; !DONE.includes(cur.ticket.status); step++) {
       if (step >= MAX_STEPS) return wait("loop", `**${name}** parou depois de ${MAX_STEPS} passos sem terminar. ${HOW}`);
+      // The owner answered an error, not the pause the ticket may be at now: that pause is judged and shown on its own.
+      if (state.held && state.held !== cur.pending?.type) {
+        if (!reply) return "waiting";
+        const a = take("approval");
+        cancel = a === "abort";
+        if (!cancel) addNote(a);
+        state.held = "";
+      }
       let args: string[];
       if (!cur.pending) args = ["continue", id];
-      else if (state.held) {
+      else if (cancel) {
+        args = ["approve", id, "abort"];
+        cancel = false;
+      } else if (state.held) {
         const merged = cur.pending.type === "approval" && d.prMerged(cur.ticket);
         if (!reply && !merged) return "waiting";
-        args = ["approve", id, merged ? "approve" : ownerAnswer(reply, cur.pending.type)];
-        reply = "";
+        args = ["approve", id, merged ? "approve" : take(cur.pending.type)];
         state.held = "";
       } else {
         const key = `${id}:${cur.ticket.failed_node}`;
@@ -157,7 +199,7 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: strin
     const incident = /orch rollback ([\w.-]+)/.exec(t.summary)?.[1];
     if (incident) {
       const r = d.orch("rollback", incident);
-      return wait("merge", `**${name}** foi publicada, mas a verificação falhou: ${t.summary.split(";")[0]}\n\n` +
+      return wait("incident", `**${name}** foi publicada, mas a verificação falhou: ${t.summary.split(";")[0]}\n\n` +
         (r.ok ? "Voltei a produção para a versão anterior." : `**O rollback também falhou, veja agora:**\n\n\`\`\`\n${r.out.trim().slice(-600)}\n\`\`\``) +
         `\n\nO código continua na main: ${pr}\n\nResponda \`ok\` para seguir para a próxima entrega, ou abra uma issue com a correção.`);
     }
