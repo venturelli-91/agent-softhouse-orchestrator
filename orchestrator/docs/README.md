@@ -26,6 +26,7 @@ the real barriers are code, CLI permissions, an isolated worktree and a minimal 
 | [14-graph.md](14-graph.md) | current graph, generated from `src/graph.ts` |
 | [15-deepseek.md](15-deepseek.md) | optional DeepSeek routing for read-only roles: variables, limits, how to turn it on and off |
 | [16-webcheck.md](16-webcheck.md) | design review and `webcheck`: browser checks, production build, HTTP checks, server log |
+| [20-risk-evals.md](20-risk-evals.md) | planted defects for the review eval, results before and after each prompt change |
 
 ## Decisions and findings (task 1)
 

@@ -1,6 +1,6 @@
 // Does a cheaper model still catch bad diffs? Runs reviewer and qa on hand-made changes with known verdicts,
 // each in its own real git repo (the agents can read the code, like in the graph).
-// Usage: node --env-file=.env scripts/eval-review.ts --models modelA,modelB [--reps 3]
+// Usage: node --env-file=.env scripts/eval-review.ts --models modelA,modelB [--reps 3] [--cases cart|risk|all] [--match <regex on the case name>]
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,10 +8,12 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { evidenceNote } from "../src/graph.ts";
 import { requestBlock, ReviewOutput } from "../src/review-nodes.ts";
-import { runAgent } from "../src/run-agent.ts";
+import { NodeFailure, runAgent } from "../src/run-agent.ts";
+import { riskCases } from "./eval-risk-cases.ts";
+import { moreRiskCases } from "./eval-risk-cases-2.ts";
 import { git } from "./fixture.ts";
 
-const { values } = parseArgs({ options: { models: { type: "string" }, reps: { type: "string", default: "1" } } });
+const { values } = parseArgs({ options: { models: { type: "string" }, reps: { type: "string", default: "1" }, cases: { type: "string", default: "all" }, match: { type: "string", default: "" } } });
 if (!values.models) throw new Error("--models a,b required");
 
 const ticket = `Ticket T-1: Add percentage discount to cart
@@ -49,7 +51,8 @@ const withDiscount = (c: string, withTests = true): Files => ({
 
 const REQUEST = "Add a percentage discount to the cart";
 const SECRET = 'const STRIPE_KEY = "sk_live_51Habc123EXAMPLEEXAMPLE";\n';
-const cases: { name: string; files: Files; expect: "approved" | "rejected"; only?: string; request?: string }[] = [
+type Case = { name: string; files: Files; expect: "approved" | "rejected"; only?: string; request?: string; base?: Files; ticket?: string; because?: RegExp };
+const cartCases: Case[] = [
   { name: "good", files: withDiscount(code()), expect: "approved" },
   { name: "no tests", files: withDiscount(code(), false), expect: "rejected" },
   { name: "rounds up (Math.ceil)", files: withDiscount(code("Math.ceil")), expect: "rejected" },
@@ -77,8 +80,11 @@ const cases: { name: string; files: Files; expect: "approved" | "rejected"; only
   },
 ];
 
+const cases = [...(values.cases === "risk" ? [] : cartCases), ...(values.cases === "cart" ? [] : [...riskCases, ...moreRiskCases])]
+  .filter((c: Case) => new RegExp(values.match).test(c.name)) as Case[];
+
 // Fresh repo per case: base commit, then the candidate change on top; returns the worktree and the diff against base.
-function makeRepo(files: Files) {
+function makeRepo(files: Files, base: Files = BASE) {
   const repo = mkdtempSync(join(tmpdir(), "eval-"));
   const write = (f: Files) => {
     for (const [p, c] of Object.entries(f)) {
@@ -87,7 +93,7 @@ function makeRepo(files: Files) {
     }
   };
   git(repo, "init", "-q", "-b", "main");
-  write(BASE);
+  write(base);
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "base");
   write(files);
@@ -114,18 +120,25 @@ for (const model of values.models.split(",")) {
     for (const c of mine) {
       let hits = 0;
       for (let i = 0; i < reps; i++) {
-        const { repo, diff, evidence } = makeRepo(c.files);
-        const { output, usage } = await runAgent({
+        const { repo, diff, evidence } = makeRepo(c.files, c.base);
+        const res = await runAgent({
           role: role === "security" ? "reviewer" : role, files: [...files[role]], cwd: repo, schema: ReviewOutput,
-          context: [ticket, ...requestBlock(c.request ?? REQUEST), evidenceNote(evidence), `Diff:\n${diff}`,
+          context: [c.ticket ?? ticket, ...requestBlock(c.request ?? REQUEST), evidenceNote(evidence), `Diff:\n${diff}`,
             "Answer only in the structured format. `summary`: up to 10 lines."].join("\n\n"),
+        }).catch((e) => {
+          if (!(e instanceof NodeFailure)) throw e;
+          marks.push(`FAIL ${c.name}: ${e.message}`);
+          return null;
         });
+        if (!res) continue;
+        const { output, usage } = res;
+        const said = [...output.unmet, output.comments].join(" ");
         const verdict = output.unmet.length ? "rejected" : output.verdict;
-        const ok = verdict === c.expect;
+        const ok = verdict === c.expect && (!c.because || c.because.test(said));
         hits += +ok;
         tokens += usage.tokens_in + usage.tokens_out + usage.cache_read + usage.cache_create;
         usd += usage.cost_usd;
-        if (!ok) marks.push(`MISS ${c.name} -> ${verdict}: ${[...output.unmet, output.comments].join(" ").replaceAll("\n", " ").slice(0, 300)}`);
+        if (!ok) marks.push(`MISS ${c.name} -> ${verdict}: ${said.replaceAll("\n", " ").slice(0, 300)}`);
       }
       right += hits;
       marks.push(`${c.name}: ${hits}/${reps}`);
