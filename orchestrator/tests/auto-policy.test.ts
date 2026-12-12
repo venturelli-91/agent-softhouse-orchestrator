@@ -72,7 +72,7 @@ test("without an agent user the call is unchanged; with one, no value reaches th
   const run = asAgent(call, { ORCH_AGENT_USER: "agent" });
   assert.equal(run.bin, "sudo");
   assert.ok(!run.args.join(" ").includes("s3cret"));
-  assert.deepEqual(run.args.slice(-5), ["env", "PATH=/bin", "HOME=/home/agent", "claude", "-p"]);
+  assert.deepEqual(run.args.slice(-4), ["PATH=/bin", "HOME=/home/agent", "claude", "-p"]);
   assert.throws(() => asAgent(call, { ORCH_AGENT_USER: "a b" }), /plain user name/);
 });
 
