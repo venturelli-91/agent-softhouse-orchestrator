@@ -2,6 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { z } from "zod";
 import { minimalEnv } from "./agent-env.ts";
+import { agentUser, asAgent } from "./agent-user.ts";
 import { NODE_TIMEOUT_MS } from "./flow-limits.ts";
 import { commands, DEFAULT_TEST, type Test } from "./commands.ts";
 
@@ -46,7 +47,9 @@ export function runTests(wt: string, test: Test = DEFAULT_TEST, noTestsOk = fals
   let out = "";
   let none = false;
   for (const cmd of commands(test)) {
-    const r = spawnSync(cmd, { cwd: wt, env: minimalEnv("dev"), shell: true, encoding: "utf8", timeout: NODE_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 });
+    const opts = { cwd: wt, encoding: "utf8", timeout: NODE_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 } as const;
+    const call = asAgent({ bin: "sh", args: ["-c", cmd], env: minimalEnv("dev") });
+    const r = agentUser() ? spawnSync(call.bin, call.args, { ...opts, env: call.env as NodeJS.ProcessEnv }) : spawnSync(cmd, { ...opts, env: minimalEnv("dev"), shell: true });
     out += `${r.stdout ?? ""}\n${r.stderr ?? ""}\n`;
     if (r.status === 0) continue;
     if (noTestsOk && /\b(pytest|unittest)\b/.test(cmd) && r.status === 5) {

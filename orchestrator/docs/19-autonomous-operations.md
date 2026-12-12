@@ -1,0 +1,53 @@
+# Using `orch auto`
+
+## Ask for something
+
+In the inbox repository: **New issue > Ideia**.
+
+| Field | Meaning |
+|---|---|
+| Ideia | what you want and for whom |
+| Repositório | empty creates a new app; a name changes that repository |
+| Visibilidade | private unless you pick public; only for a new app |
+
+Work starts within a minute. The first comment has the plan, the repository and every decision made for you.
+
+## Answer
+
+Comment on the issue when it says it is waiting:
+
+| You write | Effect |
+|---|---|
+| `ok` (also `sim`, `pode`, `aprovado`) | go on: approve, or try again after an error |
+| `cancelar` | drops this delivery and goes to the next |
+| anything else | an instruction for the developer, which comes back through review |
+
+Merging the pull request yourself on GitHub also counts as `ok`. A comment made while nothing waits is applied from the next delivery on. To stop an idea, close the issue or remove the label `orch`.
+
+## When it runs
+
+On a new idea, on your comment, every 6 hours, and by hand (Actions > orch > Run workflow). One run at a time. The queue is read from the open issues, so a missed event loses nothing.
+
+## State
+
+`ORCH_HOME` (tickets, idea files) and the checkouts are saved as the private artifact `state` at the end of every run, also after a failure, and restored by the next. The last two are kept. Losing it does not lose code: pull requests and repositories are on GitHub. An idea in progress would be planned again.
+
+## Problems
+
+| Symptom | Cause and what to do |
+|---|---|
+| Job fails at "Is there anything to do?" | a secret is missing: [18-autonomous-setup.md](18-autonomous-setup.md) |
+| Job fails at "Isolate the agent user" | the runner image changed and the proof failed. Nothing ran. Read the message and fix `isolate.sh` |
+| "no CI checks found, not merging" | the repository has no CI, or the token cannot read Actions |
+| "base is red" | the repository's own tests fail before any change; fix them or open an idea for it |
+| Nothing new, no comment | the plan limit was reached; the next run continues. The job log says `later` |
+| `Resource not accessible by personal access token` | a permission is missing in the GitHub token |
+| "a versão anterior" in a comment | a deploy failed its health check and was rolled back; the code is still on `main` |
+
+Every job log has one line per command (`orch approve ... -> 0`) and the outcome of each issue (`done`, `waiting`, `later`).
+
+## Tests
+
+- `tests/auto-run.test.ts`, `tests/auto-policy.test.ts`: every policy line and every way to resume, with fakes.
+- `tests/auto-cli.int.test.ts`: the real command, graph, git, publisher and merge gates; only the model and the `gh` program are fakes.
+- `tests/isolated.int.test.ts`: real second user, in the CI job `isolated`.

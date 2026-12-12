@@ -1,8 +1,10 @@
 import { execFile } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
+import { minimalEnv } from "./agent-env.ts";
+import { agentUser, asAgent } from "./agent-user.ts";
 import { checkConfig, guarded, log, sh } from "./graph-kit.ts";
 import { NodeFailure } from "./run-agent.ts";
 import { type T } from "./ticket.ts";
@@ -22,8 +24,14 @@ export const realScan: ScanRunner = (worktree, base, config) => {
   const args = ["git", `--log-opts=--text --no-textconv --no-ext-diff -m ${base}..HEAD`, "--redact", "--no-banner", "--ignore-gitleaks-allow", "--report-format", "json", "--report-path", "-",
     "--exit-code", String(LEAKS), "--gitleaks-ignore-path", dir, "--config", join(dir, "gitleaks.toml"), worktree];
   const { GITLEAKS_CONFIG: _c, GITLEAKS_CONFIG_TOML: _t, ...env } = process.env;
+  // gitleaks runs git in the worktree, whose config can start a program: as the isolated user that program finds no token.
+  if (agentUser()) {
+    chmodSync(dir, 0o755);
+    chmodSync(join(dir, "gitleaks.toml"), 0o644);
+  }
+  const call = asAgent({ bin: "gitleaks", args, env: agentUser() ? minimalEnv("qa") : env });
   return new Promise<string[]>((done, fail) =>
-    execFile("gitleaks", args, { cwd: dir, env, maxBuffer: 64 * 1024 * 1024, timeout: 600_000, windowsHide: true }, (e, out) => {
+    execFile(call.bin, call.args, { cwd: dir, env: call.env as NodeJS.ProcessEnv, maxBuffer: 64 * 1024 * 1024, timeout: 600_000, windowsHide: true }, (e, out) => {
       const code = e ? (e as { code?: unknown }).code : 0;
       if (code === "ENOENT") return fail(new InfraError("gitleaks not found"));
       if (code !== 0 && code !== LEAKS) return fail(new NodeFailure(`gitleaks failed (exit ${typeof code === "number" ? code : "none"})`));

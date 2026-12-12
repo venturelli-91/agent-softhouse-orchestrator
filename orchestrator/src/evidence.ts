@@ -1,9 +1,10 @@
 // Evidence verified by code (zero token cost): what the agent claims does not count.
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { minimalEnv } from "./agent-env.ts";
+import { agentUser, asAgent } from "./agent-user.ts";
 import { NODE_TIMEOUT_MS } from "./flow-limits.ts";
 import { shadowsBin } from "./platform.ts";
 import { safeGit } from "./git-safe.ts";
@@ -197,7 +198,10 @@ export function installDeps(wt: string, install = DEFAULT_INSTALL, envNames: str
   env.NoDefaultCurrentDirectoryInExePath = "1";
   for (const k of envNames) if (!(k in env) && process.env[k] !== undefined) env[k] = process.env[k];
   try {
-    execSync(install, { cwd: wt, env, stdio: "pipe", timeout: NODE_TIMEOUT_MS });
+    const opts = { cwd: wt, stdio: "pipe", timeout: NODE_TIMEOUT_MS } as const;
+    const call = asAgent({ bin: "sh", args: ["-c", install], env });
+    if (agentUser()) execFileSync(call.bin, call.args, { ...opts, env: call.env as NodeJS.ProcessEnv });
+    else execSync(install, { ...opts, env });
   } catch (e) {
     const err = e as { status?: number | null; signal?: string | null; stderr?: Buffer };
     const tail = stderr ? `: ${String(err.stderr ?? "").slice(-400)}` : "";

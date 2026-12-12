@@ -1,0 +1,115 @@
+# Works through the ideas (issues with the `orch` label) of this private repo. Setup: orchestrator/docs/18-autonomous-setup.md
+name: orch
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+concurrency:
+  group: orch
+  cancel-in-progress: false
+permissions:
+  contents: read
+  issues: write
+  actions: write # the state artifact: read the last one, delete the old ones
+env:
+  CLAUDE_CODE_VERSION: "2.1.346"
+  ORCHESTRATOR_REPO: venturelli-91/agent-softhouse-orchestrator
+  ORCHESTRATOR_REF: main
+jobs:
+  orch:
+    if: >-
+      (github.event_name != 'issues' && github.event_name != 'issue_comment') ||
+      (github.event.sender.login == github.repository_owner && contains(github.event.issue.labels.*.name, 'orch'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - name: Is there anything to do?
+        id: queue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_CLAUDE: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          HAS_GITHUB: ${{ secrets.ORCH_GITHUB_TOKEN != '' }}
+        run: |
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label orch --json number --jq length)
+          if [ "$open" != 0 ] && { [ "$HAS_CLAUDE" != true ] || [ "$HAS_GITHUB" != true ]; }; then
+            echo "::error::missing secret CLAUDE_CODE_OAUTH_TOKEN or ORCH_GITHUB_TOKEN"; exit 1
+          fi
+          echo "open=$open" >> "$GITHUB_OUTPUT"
+      - if: steps.queue.outputs.open != '0'
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - if: steps.queue.outputs.open != '0'
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ env.ORCHESTRATOR_REPO }}
+          ref: ${{ env.ORCHESTRATOR_REF }}
+          path: tool
+          persist-credentials: false
+      - if: steps.queue.outputs.open != '0'
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Tools
+        if: steps.queue.outputs.open != '0'
+        run: |
+          npm install --global --silent "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+          (cd tool/orchestrator && npm ci --silent && cp .env.example .env)
+          asset=gitleaks_8.30.1_linux_x64.tar.gz
+          curl -sSfL -o "$RUNNER_TEMP/$asset" "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$asset"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/$asset" | sha256sum -c -
+          sudo tar -xzf "$RUNNER_TEMP/$asset" -C /usr/local/bin gitleaks
+      - name: Isolate the agent user
+        if: steps.queue.outputs.open != '0'
+        run: bash tool/orchestrator/templates/inbox/isolate.sh
+      - name: Restore the state
+        id: restore
+        if: steps.queue.outputs.open != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=state&per_page=1" --jq '.artifacts[0] | select(.expired | not) | .workflow_run.id')
+          [ -z "$run" ] && { echo "no state yet"; exit 0; }
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name state --dir "$RUNNER_TEMP/state"
+          bash tool/orchestrator/templates/inbox/state.sh restore "$HOME/orch-home" /srv/orch/work "$RUNNER_TEMP/state"
+      - name: Work
+        if: steps.queue.outputs.open != '0'
+        working-directory: tool/orchestrator
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          GH_TOKEN: ${{ secrets.ORCH_GITHUB_TOKEN }}
+          GH_INBOX_TOKEN: ${{ github.token }}
+          ORCH_INBOX: ${{ github.repository }}
+          ORCH_AGENT_USER: agent
+          ORCH_WORK: /srv/orch/work
+          AUTO_CONFIG: ${{ github.workspace }}/config.json
+          AUTO_MINUTES: "240"
+          PUBLISHER: github
+        run: |
+          export ORCH_HOME="$HOME/orch-home"
+          umask 007
+          gh auth setup-git
+          node scripts/orch.ts auto
+      # Not after a failed restore: saving then would replace the good state with an empty one.
+      - name: Save the state
+        if: always() && steps.restore.outcome == 'success'
+        id: save
+        run: bash tool/orchestrator/templates/inbox/state.sh save "$HOME/orch-home" /srv/orch/work "$RUNNER_TEMP/save"
+      - if: always() && steps.save.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: state
+          path: ${{ runner.temp }}/save
+          retention-days: 90
+          if-no-files-found: error
+      - name: Keep only the last two states
+        if: success() && steps.queue.outputs.open != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=state&per_page=100" --jq '.artifacts[2:][].id' |
+            while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"; done

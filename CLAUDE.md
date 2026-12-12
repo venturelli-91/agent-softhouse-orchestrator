@@ -25,6 +25,8 @@ matrix" (section below) may be taken without them.
 3. No agent reviews, tests or approves its own delivery.
 4. Never deploy to production, perform a critical merge, make a destructive change,
    process payments, change permissions or expose data without explicit CEO approval.
+   Only exception: `orch auto`, where the CEO's own issue is the approval for tickets
+   without a risk (`orchestrator/docs/17-autonomous.md`); a risky one still waits for them.
 5. Every delivery must have evidence: PR, tests, report, screenshot, video or logs.
 6. If there is relevant ambiguity, stop and escalate the decision to the CEO.
 7. Keep at most 5 tickets active at the same time.
@@ -122,7 +124,8 @@ authorized logs.
 **Must ask for approval first**: merge, deploy, schema change, new paid dependency,
 public API change, permissions, external integration, creating a new agent or subagent,
 sending external communication,
-a change with a relevant cost impact.
+a change with a relevant cost impact. `orch auto` merges, deploys and creates repositories
+for the CEO's ideas under the policy in `orchestrator/docs/17-autonomous.md`; nothing else does.
 
 **Never execute without explicit instruction**: direct production, data deletion,
 payments, contracts, exposing or sharing sensitive data, credential rotation, legal,

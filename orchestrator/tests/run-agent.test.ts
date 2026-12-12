@@ -53,7 +53,7 @@ test("model, effort and turns come only from the environment; per-role override"
 });
 
 test("no model name in the code", () => {
-  for (const f of readdirSync("src")) assert.doesNotMatch(readFileSync(`src/${f}`, "utf8"), /claude-(opus|sonnet|haiku|fable)|sonnet|haiku|opus/i, f);
+  for (const f of readdirSync("src", { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"))) assert.doesNotMatch(readFileSync(`src/${f}`, "utf8"), /claude-(opus|sonnet|haiku|fable)|sonnet|haiku|opus/i, f);
 });
 
 test("NODE_ENV never reaches the subprocess, so the build agrees with CI", () => {
