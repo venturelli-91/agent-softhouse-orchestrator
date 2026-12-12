@@ -90,7 +90,12 @@ export function skeletonFiles(idea: Idea, p: Plan): Record<string, string> {
 function run(cwd: string, line: string) {
   const [bin, ...args] = line.split(" ");
   const call = asAgent({ bin, args, env: { ...minimalEnv("dev"), NEXT_TELEMETRY_DISABLED: "1", CI: "1" } });
-  execFileSync(call.bin, call.args, { cwd, env: call.env as NodeJS.ProcessEnv, stdio: "pipe", timeout: 600_000, shell: isWindows() });
+  try {
+    execFileSync(call.bin, call.args, { cwd, env: call.env as NodeJS.ProcessEnv, stdio: "pipe", timeout: 600_000, shell: isWindows() });
+  } catch (e) {
+    const { stdout, stderr } = e as { stdout?: Buffer; stderr?: Buffer };
+    throw new Error(`${line.slice(0, 60)} failed: ${`${stdout ?? ""}${stderr ?? ""}`.trim().slice(-1200) || (e as Error).message}`);
+  }
 }
 
 export const CREATE = "npx --yes create-next-app@16 app --ts --tailwind --biome --app --src-dir --use-npm --no-agents-md --yes --disable-git";
