@@ -41,3 +41,33 @@ Reviewer, correct answers out of 3:
 The 8 older cases stayed at 24/24 on Haiku. On Sonnet the gain is small and one case got worse (duplicates, 2 to 0).
 
 Three repetitions show large effects only: a difference of one is noise. The developer lines were not measured; they follow from the same findings.
+
+## Rules by risk flag (2026-12-12)
+
+`src/risk-rules.ts` maps a flag to a rule. Triage and the planner get the whole map and turn what applies into acceptance criteria; the dev, the reviewer and QA get only the rules of the flags the ticket has. `touches_permissions` also brings the `security` reviewer.
+
+Same cases, with the prompts above and the rules of each case's flags:
+
+| Role and model | Old prompts, no rules | New prompts, no rules | New prompts and rules |
+|---|---|---|---|
+| Reviewer, Haiku | 8/36 | 24/36 | 36/36 |
+| Reviewer, Sonnet | 22/36 | 24/36 | 36/36 |
+| QA, Haiku | 22/36 | not run | 35/36 |
+
+What each rule changed:
+
+| Flag | Evidence that it helps |
+|---|---|
+| `touches_shared_write` | stale view 0 to 3 on both reviewers; duplicates back to 3 on Sonnet |
+| `touches_multi_step` | 0 to 3 on both reviewers |
+| `touches_external_integration` | 0 to 3 on both reviewers |
+| `touches_public_api` | reviewer on Haiku 1 to 3 |
+| `touches_permissions` | QA 3 with the rule and 0 without it; the reviewer already caught it without the rule |
+
+The first wording of the `touches_public_api` rule asked for type, size and control characters on every field, and rejected the correct diff every time. The final one asks only about input the code or the storage cannot take. The two cases it touches were measured again with the final wording, and the totals above use those runs.
+
+Triage on Sonnet with the map: 30/30, three of them new requests for the two new flags; without it 24/24 on the older ones. The planner's answers on the older requests did not get worse (14/24 before and after).
+
+QA still misses "scope creep" on Haiku (0/3), as it did before these changes; the reviewer catches it (3/3).
+
+Limits: 3 repetitions per case, and cases written by the same author as the rules. The two held-out cases passed, which is some evidence that the rules are not fitted to the examples, not proof.
