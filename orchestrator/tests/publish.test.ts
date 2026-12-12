@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RepoConfig } from "../src/repo-config.ts";
-import { DISCLOSURE, effectivePublisher, ghPrCreateArgs, matchesPr, prBody, publish, remoteOwner, type Pub } from "../src/publish.ts";
+import { DISCLOSURE, effectivePublisher, ghPrCreateArgs, matchesPr, prBody, publish, remoteOwner, runChecks, type Pub } from "../src/publish.ts";
 
 const pub: Pub = { cwd: ".", id: "T-1", sha: "abc", title: "T-1: x", body: "b", remote: "origin", baseRepo: "", disclosure: true };
 
@@ -73,4 +73,9 @@ test("matchesPr checks the sha, and the owner only when one is given", () => {
   assert.equal(matchesPr(pr, "abc", ""), true);
   assert.equal(matchesPr({ headRefOid: "abc" }, "abc", "me"), true);
   assert.equal(matchesPr({ headRefOid: "def" }, "abc", ""), false);
+});
+
+test("workflow runs stand in for checks when the token cannot read checks", () => {
+  const runs = runChecks([{ status: "completed", conclusion: "success" }, { status: "completed", conclusion: "skipped" }, { status: "in_progress", conclusion: "" }, { status: "completed", conclusion: "timed_out" }]);
+  assert.deepEqual(runs.map((r) => r.bucket), ["pass", "skipping", "pending", "fail"]);
 });

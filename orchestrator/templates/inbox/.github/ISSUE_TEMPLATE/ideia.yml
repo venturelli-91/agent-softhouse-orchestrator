@@ -1,0 +1,25 @@
+name: Ideia
+description: Escreva o que você quer. O orquestrador planeja, programa, testa e entrega.
+labels: ["orch"]
+body:
+  - type: textarea
+    id: ideia
+    attributes:
+      label: Ideia
+      description: O que você quer e para quem serve. Pode ser curto.
+    validations:
+      required: true
+  - type: input
+    id: repositorio
+    attributes:
+      label: Repositório
+      description: Nome do repositório a mudar. Deixe vazio para criar um aplicativo novo.
+  - type: dropdown
+    id: visibilidade
+    attributes:
+      label: Visibilidade
+      description: Só vale para aplicativo novo.
+      options:
+        - Privado
+        - Público
+      default: 0

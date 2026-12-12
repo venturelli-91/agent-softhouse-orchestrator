@@ -1,0 +1,150 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { parseIdea } from "../src/auto/idea.ts";
+import { type Deps, conduct, type IdeaState, type Ticketed } from "../src/auto/run.ts";
+import type { Pause } from "../src/auto/policy.ts";
+import { Ticket, type T } from "../src/ticket.ts";
+
+const issue = { number: 7, title: "List", body: "", author: { login: "ana" }, labels: [], comments: [] };
+const line = (title: string) => ({ title, request: `do ${title}`, criteria: ["it works"] });
+const plan = { name: "my-list", problem: "ppp", users: "uuu", scope_in: ["x"], scope_out: [], stories: [], decisions: [{ question: "Where?", decision: "Browser", why: "simple" }], backlog: [line("one"), line("two")] };
+const fresh = (): IdeaState => ({ slug: "ana/my-list", dir: "d", created: false, plan: structuredClone(plan), at: 0, held: "", retried: [] });
+
+// A graph whose tickets go through the given pauses, one per answer, and then end as `end`.
+function world(pauses: Record<string, (Pause & { status?: string; failed_node?: string })[]>, over: Partial<Deps> = {}, end: Partial<T> = {}) {
+  const said: string[] = [];
+  const calls: string[][] = [];
+  const tickets = new Map<string, number>();
+  let saved: IdeaState | null = null;
+  const view = (id: string): Ticketed | null => {
+    const n = tickets.get(id);
+    if (n === undefined) return null;
+    const p = pauses[id]?.[n];
+    const ticket = Ticket.parse({ id, request: "r", worktree: "w", base: "b", merge: "auto", evidence: ["pr:https://pr/1"], status: p ? (p.status ?? p.type) : "simulated_deploy",
+      failed_node: p?.failed_node ?? "", history: Array.from({ length: n }, () => ({ node: "x", time: "", result: "", ms: 0 })), ...(p ? {} : end) });
+    return { ticket, ...(p ? { pending: p } : {}) };
+  };
+  const deps: Deps = {
+    say: (t) => void said.push(t), finish: () => void said.push("CLOSED"), save: (s) => void (saved = structuredClone(s)), start: async () => fresh(), sync: () => {},
+    orch: (...args) => {
+      calls.push(args);
+      const id = args[0] === "run" ? args[5] : args[1];
+      tickets.set(id, args[0] === "run" ? 0 : tickets.get(id)! + 1);
+      return { ok: true, out: "" };
+    },
+    load: async (id) => view(id), risks: () => [], live: () => true, prMerged: () => false, late: () => false, ...over,
+  };
+  return { deps, said, calls, state: () => saved! };
+}
+const answers = (calls: string[][]) => calls.filter((c) => c[0] === "approve").map((c) => c[2]);
+
+test("an idea without risk goes from plan to every delivery merged, and the issue closes", async () => {
+  const w = world({ "I7-1": [{ type: "approval" }], "I7-2": [{ type: "approval" }] });
+  assert.equal(await conduct(issue, null, [], w.deps), "done");
+  assert.deepEqual(w.calls.map((c) => c[0]), ["run", "approve", "run", "approve"]);
+  assert.match(w.said[0], /Where\? → \*\*Browser\*\*/);
+  assert.equal(w.said.at(-1), "CLOSED");
+});
+
+test("a risky delivery waits without an answer, and the owner's ok in a later run moves it on", async () => {
+  const w = world({ "I7-1": [{ type: "approval" }] }, { risks: (t) => (t.id === "I7-1" ? ["permissions"] : []) });
+  assert.equal(await conduct(issue, null, [], w.deps), "waiting");
+  assert.match(w.said.at(-1)!, /permissions[\s\S]*https:\/\/pr\/1/);
+  const spoken = w.said.length;
+  assert.equal(await conduct(issue, w.state(), [], w.deps), "waiting");
+  assert.equal(w.said.length, spoken, "a run without news must not comment again");
+  assert.equal(await conduct(issue, w.state(), ["ok"], w.deps), "done");
+  assert.deepEqual(answers(w.calls), ["approve"]);
+});
+
+test("merging the held PR on GitHub counts as the answer", async () => {
+  const w = world({ "I7-1": [{ type: "approval" }] }, { risks: () => ["cost"] });
+  await conduct(issue, null, [], w.deps);
+  w.deps.prMerged = () => true;
+  assert.equal(await conduct(issue, w.state(), [], w.deps), "done");
+});
+
+test("the owner's text reaches the dev as an instruction, and one answer is used only once", async () => {
+  const w = world({ "I7-1": [{ type: "approval" }, { type: "approval" }] }, { risks: () => ["cost"] });
+  await conduct(issue, null, [], w.deps);
+  assert.equal(await conduct(issue, w.state(), ["use blue"], w.deps), "waiting");
+  assert.deepEqual(answers(w.calls), ["use blue"]);
+});
+
+test("a node error is retried once and then waits", async () => {
+  const boom = { type: "escalation", status: "escalated", failed_node: "qa", reason: "qa: timeout" };
+  const w = world({ "I7-1": [boom, boom] });
+  assert.equal(await conduct(issue, null, [], w.deps), "waiting");
+  assert.deepEqual(answers(w.calls), ["retry"]);
+});
+
+test("a usage limit stops quietly and the next run continues the same ticket", async () => {
+  const w = world({ "I7-1": [{ type: "escalation", status: "escalated", failed_node: "dev", reason: "dev: daily token cap reached" }] });
+  assert.equal(await conduct(issue, null, [], w.deps), "later");
+  assert.equal(w.said.length, 1);
+  assert.equal(w.state().held, "");
+});
+
+test("the run after a usage limit tries the same ticket again instead of stopping for good", async () => {
+  const w = world({ "I7-1": [{ type: "escalation", status: "escalated", failed_node: "dev", reason: "dev: daily token cap reached" }] });
+  await conduct(issue, null, [], w.deps);
+  assert.equal(await conduct(issue, w.state(), [], w.deps), "done");
+  assert.deepEqual(answers(w.calls), ["retry"]);
+});
+
+test("a comment made while a ticket is under way is kept for the next delivery", async () => {
+  const w = world({ "I7-1": [{ type: "escalation", status: "escalated", failed_node: "dev", reason: "dev: daily token cap reached" }] });
+  await conduct(issue, null, [], w.deps);
+  await conduct(issue, w.state(), ["prefer green"], w.deps);
+  assert.match(w.calls.filter((c) => c[0] === "run")[1][1], /prefer green/);
+});
+
+test("a comment made while nothing waits goes into the next delivery", async () => {
+  const w = world({});
+  await conduct(issue, fresh(), ["prefer green"], w.deps);
+  assert.match(w.calls[0][1], /wins over the text above:\nprefer green/);
+  assert.doesNotMatch(w.calls[1][1], /prefer green/);
+});
+
+test("defaults taken for open questions are told to the owner", async () => {
+  const w = world({ "I7-1": [{ type: "discovery", questions: [{ question: "Which color?", default: "blue" }] }] });
+  await conduct(issue, null, [], w.deps);
+  assert.ok(w.said.some((t) => t.includes("Which color? → **blue**")));
+});
+
+test("a ticket that cannot start reports why and waits", async () => {
+  const w = world({}, { load: async () => null, orch: () => ({ ok: false, out: "base is red before any agent ran" }) });
+  assert.equal(await conduct(issue, null, [], w.deps), "waiting");
+  assert.match(w.said.at(-1)!, /base is red/);
+});
+
+test("a repo that keeps the merge with the owner waits for it before the next delivery", async () => {
+  const w = world({ "I7-1": [{ type: "approval" }], "I7-2": [{ type: "approval" }] }, {}, { merge: "pr" });
+  assert.equal(await conduct(issue, null, [], w.deps), "waiting");
+  assert.equal(w.calls.filter((c) => c[0] === "run").length, 1);
+});
+
+test("a degraded deploy is rolled back and the idea waits", async () => {
+  const w = world({ "I7-1": [{ type: "approval" }] }, {}, { status: "deployed", summary: "deploy degraded: http 500; incident INC-1 opened, rollback proposed -> orch rollback INC-1" });
+  assert.equal(await conduct(issue, null, [], w.deps), "waiting");
+  assert.deepEqual(w.calls.at(-1), ["rollback", "INC-1"]);
+  assert.match(w.said.at(-1)!, /versão anterior/);
+});
+
+test("a graph that never stops asking ends as a wait", async () => {
+  const w = world({ "I7-1": Array.from({ length: 40 }, () => ({ type: "host_review" })) });
+  assert.equal(await conduct(issue, null, [], w.deps), "waiting");
+});
+
+const form = (idea: string, repo: string, vis: string) => `### Ideia\n\n${idea}\n\n### Repositório\n\n${repo}\n\n### Visibilidade\n\n${vis}`;
+
+test("the form gives the idea, the repo and the visibility", () => {
+  assert.deepEqual(parseIdea({ title: "T", body: form("A list\n\n### Extra\n\nmore", "_No response_", "Privado") }, "ana"), { text: "T\n\nA list\n\n### Extra\n\nmore", repo: "", visibility: "private" });
+  assert.deepEqual(parseIdea({ title: "T", body: form("x", "https://github.com/Ana/shop", "Público") }, "ana"), { text: "T\n\nx", repo: "shop", visibility: "public" });
+  assert.deepEqual(parseIdea({ title: "T", body: "free text, make it público" }, "ana"), { text: "T\n\nfree text, make it público", repo: "", visibility: "private" });
+});
+
+test("a repo of someone else or an odd name is refused", () => {
+  assert.throws(() => parseIdea({ title: "T", body: form("x", "eve/shop", "Privado") }, "ana"), /must belong to ana/);
+  assert.throws(() => parseIdea({ title: "T", body: form("x", "--upload", "Privado") }, "ana"), /not a repository name/);
+});

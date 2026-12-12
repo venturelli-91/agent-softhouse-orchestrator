@@ -27,13 +27,15 @@ export function minimalEnv(role: Role, src: Env = process.env): Record<string, s
     ...env,
     GIT_CONFIG_GLOBAL: devNull,
     GIT_CONFIG_NOSYSTEM: "1",
-    GIT_CONFIG_COUNT: "3",
+    GIT_CONFIG_COUNT: src.ORCH_AGENT_USER ? "4" : "3",
     GIT_CONFIG_KEY_0: "core.hooksPath",
     GIT_CONFIG_VALUE_0: devNull,
     GIT_CONFIG_KEY_1: "core.fsmonitor",
     GIT_CONFIG_VALUE_1: "false",
     GIT_CONFIG_KEY_2: "core.pager",
     GIT_CONFIG_VALUE_2: "cat",
+    // The isolated user works on a checkout another user owns, which git refuses otherwise.
+    ...(src.ORCH_AGENT_USER ? { GIT_CONFIG_KEY_3: "safe.directory", GIT_CONFIG_VALUE_3: "*" } : {}),
     GIT_EXTERNAL_DIFF: "",
     // The user npmrc is the credential risk and is nulled; the global npmrc is system-wide and benign, and setting
     // NPM_CONFIG_GLOBALCONFIG to the same null device makes npm error with "double-loading", so it stays unset.

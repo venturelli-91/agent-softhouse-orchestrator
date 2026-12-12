@@ -17,6 +17,7 @@
 //   orch backlog [--all] | orch backlog review <n...>   the reviewers' caveats: list the open ones (numbered), mark them reviewed
 //   orch demand new "<title>" | ask <id> "<question>" --owner <who> [--task <t>] | answer <id> <n> "<answer>" | close <id>
 //                               a demand's tasks (--demand on run, adopt and manual), its decision log and the blocking closing checklist
+//   orch auto                   unattended: work through the open ideas of the inbox repo (ORCH_INBOX)
 //   orch status [id]            all tickets, or one with its pending question
 //   orch approve <id> [text]    approve; for an escalation, text is the answer (e.g. retry, a clarification)
 //   orch reject <id> [reason]   close the ticket, whatever it is waiting for (the reason goes into its history)
@@ -32,6 +33,7 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { adopt, approve, reject, requestChanges, resumeRun, run } from "./orch/flow.ts";
+import { auto } from "./orch/auto.ts";
 import { clean, init, setup, status, team } from "./orch/admin.ts";
 import { type Ctx, die, makeCtx } from "./orch/ctx.ts";
 import { backlog } from "./orch/backlog.ts";
@@ -45,7 +47,7 @@ process.env.AGENTS_DIR = resolve(ROOT, process.env.AGENTS_DIR ?? "agents");
 
 const commands: Record<string, (c: Ctx) => void | Promise<void>> = {
   init, setup, team, run, adopt, status, continue: resumeRun, approve, reject, "request-changes": requestChanges, clean,
-  watch: watchDeployed, resolve: resolveByHand, rollback, manual, evidence, backlog, demand,
+  watch: watchDeployed, resolve: resolveByHand, rollback, manual, evidence, backlog, demand, auto,
 };
 
 const ctx = makeCtx(process.argv.slice(2), resolve(ROOT, ".."));
@@ -53,5 +55,5 @@ const command = ctx.cmd !== undefined && Object.hasOwn(commands, ctx.cmd) ? comm
 if (command) await command(ctx);
 else {
   die("usage: orch init | setup | team | run | adopt | status | continue | approve | reject | request-changes | clean | watch | rollback"
-    + " | resolve | manual | evidence | backlog | demand");
+    + " | resolve | manual | evidence | backlog | demand | auto");
 }

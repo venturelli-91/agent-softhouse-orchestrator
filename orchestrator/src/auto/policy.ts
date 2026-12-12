@@ -1,5 +1,5 @@
 // The answer `orch auto` gives to each pause of the graph, or why the ticket waits for the owner. Pure: no model, no I/O.
-export type Pause = { type: string; reason?: string | null; manual_criteria?: string[]; test_alerts?: string[] };
+export type Pause = { type: string; reason?: string | null; manual_criteria?: string[]; test_alerts?: string[]; questions?: { question: string; default: string }[] };
 export type Context = {
   risks: string[];
   live: boolean; // false only for an app this orchestrator created that has no deploy yet
@@ -8,7 +8,7 @@ export type Context = {
 };
 export type Decision = { do: "answer"; answer: string } | { do: "hold"; why: string } | { do: "later"; why: string };
 
-const LIMIT = /daily token cap|usage limit|hit your .*limit/i;
+export const LIMIT = /daily token cap|usage limit|hit your .*limit/i;
 const hold = (why: string): Decision => ({ do: "hold", why });
 const approve: Decision = { do: "answer", answer: "approve" };
 

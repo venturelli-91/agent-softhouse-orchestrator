@@ -3,13 +3,22 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { agentUser, asAgent, guardRemote } from "./agent-user.ts";
 import { devNullPath } from "./platform.ts";
 // On Windows, os.devNull (a \\.\nul path) is not valid for git; use NUL.
 export const devNull = devNullPath();
 
 // Host-side git over a repo the agent touched: no fsmonitor, pager, system config or external diff.
 export function safeGit(cwd: string, ...args: string[]): string {
-  return run(cwd, {}, args);
+  return agentUser() ? runIsolated(cwd, args) : run(cwd, {}, args);
+}
+
+// Agent-written code can rewrite a worktree's .git, so on the cloud runner local git runs as the agent user too, with no token in its environment.
+function runIsolated(cwd: string, args: string[]): string {
+  const git = ["-c", "safe.directory=*", "-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-c", `core.hooksPath=${devNull}`, ...args];
+  const env = { PATH: process.env.PATH, LANG: process.env.LANG, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: devNull, GIT_EXTERNAL_DIFF: "", GIT_TERMINAL_PROMPT: "0" };
+  const call = asAgent({ bin: "git", args: git, env });
+  return execFileSync(call.bin, call.args, { cwd, env: call.env as NodeJS.ProcessEnv, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 }).trimEnd();
 }
 
 const run = (cwd: string, extraEnv: NodeJS.ProcessEnv, args: string[]) =>
@@ -19,8 +28,10 @@ const run = (cwd: string, extraEnv: NodeJS.ProcessEnv, args: string[]) =>
 
 // Network git on the main checkout: no hooks, and plain `ssh` (env wins over a core.sshCommand an agent could have written).
 // Pair it with assertGitConfigUnchanged: the rest of .git/config is only trusted if it still matches the ticket's snapshot.
-export const safeRemoteGit = (cwd: string, ...args: string[]): string =>
-  run(cwd, { GIT_SSH_COMMAND: "ssh", GIT_ALLOW_PROTOCOL: "file:https:ssh:git" }, ["-c", `core.hooksPath=${devNull}`, ...args]);
+export const safeRemoteGit = (cwd: string, ...args: string[]): string => {
+  guardRemote(cwd);
+  return run(cwd, { GIT_SSH_COMMAND: "ssh", GIT_ALLOW_PROTOCOL: "file:https:ssh:git" }, ["-c", `core.hooksPath=${devNull}`, ...args]);
+};
 
 // The shared .git/config is writable from a ticket worktree; snapshot it before any agent runs.
 export const gitConfigHash = (repo: string): string =>

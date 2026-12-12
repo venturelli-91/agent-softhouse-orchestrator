@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
+import { guardRemote } from "./agent-user.ts";
 import { safeGit, safeRemoteGit } from "./guardrails.ts";
 import { NodeFailure } from "./run-agent.ts";
 
@@ -12,10 +13,15 @@ export interface Publisher {
   merge?(m: { cwd: string; pr: string; sha: string; baseRepo?: string }): Promise<string>;
 }
 
-const gh = (cwd: string, ...args: string[]) => execFileSync("gh", args, { cwd, encoding: "utf8" }).trim();
+const gh = (cwd: string, ...args: string[]) => {
+  if (cwd !== tmpdir()) guardRemote(cwd);
+  return execFileSync("gh", args, { cwd, encoding: "utf8" }).trim();
+};
 
 export const DISCLOSURE = "Produced with an agent orchestrator and approved by a human before publishing.";
-export const prBody = (body: string, disclosure: boolean) => (disclosure ? `${body}\n\n---\n${DISCLOSURE}` : body);
+export const DISCLOSURE_AUTO = "Produced by an agent orchestrator running unattended. Automated review, tests and CI gate the merge; only a ticket with a risk waits for a human.";
+export const prBody = (body: string, disclosure: boolean, auto = process.env.ORCH_AUTO === "1") =>
+  disclosure ? `${body}\n\n---\n${auto ? DISCLOSURE_AUTO : DISCLOSURE}` : body;
 export const remoteOwner = (url: string) => url.replace(/\.git$/, "").split(/[/:]/).slice(-2)[0];
 export function ghPrCreateArgs(p: Pub, owner: string): string[] {
   const branch = `ticket/${p.id}`;
@@ -23,6 +29,17 @@ export function ghPrCreateArgs(p: Pub, owner: string): string[] {
     "pr", "create", "--draft", ...(p.baseRepo ? ["--repo", p.baseRepo] : []),
     "--head", p.baseRepo ? `${owner}:${branch}` : branch, "--title", p.title, "--body", prBody(p.body, p.disclosure),
   ];
+}
+
+// A private repo on a free plan refuses drafts: there the PR opens ready, and merging still goes through the same gates.
+function createPr(p: Pub, owner: string): string {
+  const args = ghPrCreateArgs(p, owner);
+  try {
+    return gh(p.cwd, ...args);
+  } catch (e) {
+    if (!/draft pull requests are not supported/i.test(String((e as { stderr?: unknown }).stderr ?? e))) throw e;
+    return gh(p.cwd, ...args.filter((a) => a !== "--draft"));
+  }
 }
 
 type PrInfo = { url: string; headRefOid: string; headRepositoryOwner?: { login: string } };
@@ -38,7 +55,7 @@ const github: Publisher = {
     const repo = p.baseRepo ? ["--repo", p.baseRepo] : [];
     const found: PrInfo[] = JSON.parse(gh(p.cwd, "pr", "list", ...repo, "--head", branch, "--state", "open", "--json", "url,headRefOid,headRepositoryOwner"));
     const checkOwner = p.baseRepo ? owner : "";
-    const url = found.find((pr) => matchesPr(pr, p.sha, checkOwner))?.url ?? gh(p.cwd, ...ghPrCreateArgs(p, owner));
+    const url = found.find((pr) => matchesPr(pr, p.sha, checkOwner))?.url ?? createPr(p, owner);
     return `pr:${url.split("\n").pop()}`;
   },
 };
@@ -53,6 +70,8 @@ export function ciVerdict(prev: number | null, checks: Check[]): "fail" | "wait"
   const done = checks.length > 0 && checks.every((c) => c.bucket === "pass" || c.bucket === "skipping") && checks.some((c) => c.bucket === "pass");
   return done && prev === checks.length ? "green" : "wait";
 }
+export const runChecks = (runs: { status: string; conclusion: string }[]): Check[] =>
+  runs.map((r) => ({ bucket: r.status !== "completed" ? "pending" : r.conclusion === "success" ? "pass" : ["skipped", "neutral"].includes(r.conclusion) ? "skipping" : "fail" }));
 const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
 // Waits for the CI (MERGE_WAIT_MS, default 10 min). No checks at all = no proof, so no automatic merge.
@@ -69,8 +88,10 @@ async function mergeGithub({ cwd, pr, sha, baseRepo }: Merge): Promise<string> {
     let checks: Check[] = [];
     try {
       checks = JSON.parse(gh(cwd, "pr", "checks", pr, ...repo, "--json", "bucket"));
-    } catch {
-      // gh exits non-zero when there are no checks yet
+    } catch (e) {
+      // gh exits non-zero when there are no checks yet. A fine-grained token may not read checks at all; it can read the workflow runs.
+      if (/not accessible by personal access token/i.test(String((e as { stderr?: unknown }).stderr ?? e)))
+        checks = runChecks(JSON.parse(gh(cwd, "run", "list", ...repo, "--commit", sha, "--json", "status,conclusion")));
     }
     const verdict = ciVerdict(prev, checks);
     if (verdict === "fail") throw new Error("CI checks failed");

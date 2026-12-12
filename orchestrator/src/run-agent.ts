@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { asAgent } from "./agent-user.ts";
 import { NodeFailure } from "./node-failure.ts";
 import { dailyCapReached, recordUsage } from "./daily-cap.ts";
 import { type DeepSeek, deepseekFor } from "./deepseek.ts";
@@ -93,7 +94,9 @@ export function claudeCall(req: Parameters<typeof claudeArgs>[0], system: string
   return {
     args: claudeArgs(req, system, ds ? { ...env, [`MODEL_${req.role.toUpperCase()}`]: ds.model } : env),
     env: {
-      ...minimalEnv(req.role, env), ...(PERMISSIONS[req.role].tools.includes(SHELL) ? {} : { CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" }), ...ds?.env,
+      ...minimalEnv(req.role, env), ...(PERMISSIONS[req.role].tools.includes(SHELL) ? {} : { CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" }),
+      // A machine with no browser login (the cloud runner) signs in with this token; a routed call must not carry it.
+      ...(env.CLAUDE_CODE_OAUTH_TOKEN && !ds ? { CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN } : {}), ...ds?.env,
     },
   };
 }
@@ -103,7 +106,8 @@ const claudeSubscription: Executor = {
     const { args, env } = claudeCall(req, loadPrompt(req.files), ds);
     const t0 = Date.now();
     const raw = await new Promise<string>((ok, fail) => {
-      const p = spawn("claude", args, { cwd: req.cwd, env, signal: AbortSignal.timeout(NODE_TIMEOUT_MS) });
+      const call = asAgent({ bin: "claude", args, env });
+      const p = spawn(call.bin, call.args, { cwd: req.cwd, env: call.env as NodeJS.ProcessEnv, signal: AbortSignal.timeout(NODE_TIMEOUT_MS) });
       let out = "";
       let err = "";
       p.stdout.on("data", (d) => (out += d));
@@ -126,8 +130,9 @@ export function parseOutput<T>(role: Role, raw: string, schema: z.ZodType<T>, ms
     throw new NodeFailure(`${role}: output is not JSON`);
   }
   if (r.is_error || r.subtype !== "success") {
-    const why = `${role}: ${r.subtype ?? "error"} (${r.terminal_reason})`;
     const text = `${r.terminal_reason} ${typeof r.result === "string" ? r.result : ""}`;
+    // The plan limit is named, so an unattended run waits for it instead of calling a person.
+    const why = USAGE_LIMIT.test(text) ? `${role}: usage limit reached` : `${role}: ${r.subtype ?? "error"} (${r.terminal_reason})`;
     const failure = new (TRANSIENT.test(text) && !USAGE_LIMIT.test(text) ? TransientFailure : NodeFailure)(why);
     if (r.usage) failure.usage = usageOf(r, ms);
     throw failure;

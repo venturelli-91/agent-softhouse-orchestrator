@@ -44,3 +44,19 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then 7z x -y "$asset" gitleaks.exe > /dev/null; cygpath -w "$PWD" >> "$GITHUB_PATH"; else tar -xzf "$asset" gitleaks; echo "$PWD" >> "$GITHUB_PATH"; fi
       # Fake nodes: no model, no credentials.
       - run: npm test
+  # The cloud runner's isolation, for real: agent-written code runs as a user that cannot reach the token.
+  isolated:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: orchestrator/package-lock.json
+      - run: npm ci
+      - run: bash templates/inbox/isolate.sh
+      - run: umask 007 && mkdir -p /srv/orch/tmp && node --test tests/isolated.int.test.ts tests/auto-cli.int.test.ts
+        env:
+          ORCH_AGENT_USER: agent
+          TMPDIR: /srv/orch/tmp

@@ -1,5 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { agentUser, asAgent } from "./agent-user.ts";
 import { isSafeCommand } from "./commands.ts";
 import type { DeployCheck } from "./repo-config.ts";
 import { minimalEnv } from "./guardrails.ts";
@@ -84,7 +85,9 @@ export function runPlain(line: string, cwd: string, names: string[], timeout_s: 
   try {
     const opts = { cwd, env, timeout: timeout_s * 1000, encoding: "utf8", stdio: "pipe", windowsHide: true, maxBuffer: 64 * 1024 * 1024 } as const;
     // npm-installed CLIs are .cmd shims on Windows and need a shell; the plain-command regex leaves no metacharacter to abuse.
-    return mask(runShimmed(line, bin, args, opts));
+    if (!agentUser()) return mask(runShimmed(line, bin, args, opts));
+    const call = asAgent({ bin, args, env });
+    return mask(runShimmed(line, call.bin, call.args, { ...opts, env: call.env as NodeJS.ProcessEnv }));
   } catch (e) {
     const err = e as { code?: string; stdout?: string; stderr?: string; message: string };
     throw new Error(err.code === "ETIMEDOUT" ? `command timed out after ${timeout_s}s`

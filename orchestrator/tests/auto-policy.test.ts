@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asAgent } from "../src/agent-user.ts";
+import { asAgent, oddConfigKeys } from "../src/agent-user.ts";
 import { type Issue, MARK, queue, replies } from "../src/auto/inbox.ts";
 import { type Context, decide, ownerAnswer } from "../src/auto/policy.ts";
 import { newDependencies, riskReasons } from "../src/auto/risk.ts";
@@ -74,4 +74,25 @@ test("without an agent user the call is unchanged; with one, no value reaches th
   assert.ok(!run.args.join(" ").includes("s3cret"));
   assert.deepEqual(run.args.slice(-5), ["env", "PATH=/bin", "HOME=/home/agent", "claude", "-p"]);
   assert.throws(() => asAgent(call, { ORCH_AGENT_USER: "a b" }), /plain user name/);
+});
+
+test("only a plain git config is trusted with the network", () => {
+  const plain = `[core]
+\trepositoryformatversion = 0
+\tfilemode = true
+[remote "origin"]
+\turl = https://github.com/ana/shop.git
+\tfetch = +refs/heads/*:refs/remotes/origin/*
+\tgh-resolved = base
+[branch "main"]
+\tremote = origin
+\tmerge = refs/heads/main
+`;
+  assert.deepEqual(oddConfigKeys(plain), []);
+  assert.deepEqual(oddConfigKeys(plain.replaceAll("\n", "\r\n")), []);
+  for (const [extra, key] of [
+    ['[core]\n\tsshCommand = evil', "core.sshcommand"], ['[filter "x"]\n\tclean = evil', "filter.x.clean"], ["[credential]\n\thelper = !evil", "credential.helper"],
+    ["[include]\n\tpath = /tmp/evil", "include.path"], ['[remote "origin"]\n\turl = ext::sh -c evil', "remote.origin.url"], ["[core] sshCommand = evil", "[core] sshCommand = evil"],
+  ])
+    assert.ok(oddConfigKeys(`${plain}${extra}\n`).includes(key), extra);
 });
