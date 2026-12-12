@@ -11,7 +11,8 @@ export const BRIEF = { why: "the goal of the ticket", how: "small focused change
 export const CRITERIA_TESTS = [{ criterion: "button says Submit order", test: "test/checkout.test.js::checkout button" }];
 
 export const FLAGS = { touches_security: false, touches_performance: false, touches_ai: false, touches_schema: false, touches_public_api: false,
-  touches_permissions: false, touches_external_integration: false, touches_cost: false };
+  touches_permissions: false, touches_external_integration: false, touches_cost: false,
+  touches_shared_write: false, touches_multi_step: false };
 
 export const commit = (cwd: string, author: string, file = "checkout.html", content = "<button>Submit order</button>\n") => {
   writeFileSync(join(cwd, file), content);

@@ -3,6 +3,7 @@ import { addCaveats } from "./backlog.ts";
 import { selfApproval, verifyTicket } from "./guardrails.ts";
 import { context, guarded, log, rulesBlock, sh, ticketData } from "./graph-kit.ts";
 import { pathFlags } from "./path-flags.ts";
+import { riskRules } from "./risk-rules.ts";
 import { NodeFailure, runAgent } from "./run-agent.ts";
 import { UI_SPECIALTIES } from "./specialties.ts";
 import { cap, summary, type T } from "./ticket.ts";
@@ -56,6 +57,7 @@ function reviewStep(name: "reviewer" | "design" | "qa", files: (t: T) => string[
         evidenceNote(v.evidence),
         "`explanation`: what changed and why, in plain language a non-programmer follows, up to 6 lines.",
         "`caveats`: only when approving, points that do not block this delivery but deserve a later ticket, one per item; each becomes a backlog item.",
+        ...(name === "design" ? [] : riskRules(t.flags)),
         ...(name === "reviewer" ? rulesBlock(t) : []),
         ...(name === "qa" ? criteriaMap(t) : []),
         `Diff:\n${diff(t)}`,
@@ -90,7 +92,7 @@ export const reviewer = reviewStep(
     const seen = pathFlags(sh(t.worktree, "diff", "--name-only", t.base, "HEAD").split("\n").filter(Boolean));
     return [
       "code-reviewer",
-      ...(t.flags.touches_security || seen.security ? ["security"] : []),
+      ...(t.flags.touches_security || t.flags.touches_permissions || seen.security ? ["security"] : []),
       ...(t.flags.touches_performance ? ["performance"] : []),
       ...(t.flags.touches_ai || seen.ai ? ["evals-engineer"] : []),
     ];

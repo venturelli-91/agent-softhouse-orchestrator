@@ -2,6 +2,7 @@ import { z } from "zod";
 import { SPECIALTIES, type Specialty } from "./specialties.ts";
 import { briefingMarkdown, cap, Criterion, DiscoveryOutput, FlagsSchema, summary, type T } from "./ticket.ts";
 import { context, guarded, log } from "./graph-kit.ts";
+import { RISK_GUIDE } from "./risk-rules.ts";
 import { runAgent } from "./run-agent.ts";
 
 const TriageOutput = z.object({
@@ -34,7 +35,7 @@ export const triage = guarded("triage", async (t) => {
     files: ["triage"],
     cwd: t.worktree,
     schema: TriageOutput.extend({ specialty: only(t) }),
-    context: context(`CEO request: ${t.request}`, ...teamNote(t), SPLIT_RULE),
+    context: context(`CEO request: ${t.request}`, ...teamNote(t), RISK_GUIDE, SPLIT_RULE),
   });
   const { clear, summary, split, ...rest } = output;
   return {
@@ -86,6 +87,7 @@ export const planner = guarded("planner", async (t) => {
       ...(t.briefing ? [`Briefing:\n${t.briefing}`] : []),
       "Acceptance criteria must trace back to the briefing's success and scope.",
       ...teamNote(t),
+      RISK_GUIDE,
       SPLIT_RULE,
     ),
   });
