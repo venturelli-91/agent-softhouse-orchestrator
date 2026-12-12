@@ -18,6 +18,9 @@ export const FlagsSchema = z.object({
   touches_permissions: z.boolean(),
   touches_external_integration: z.boolean(),
   touches_cost: z.boolean(),
+  // Default only for tickets saved before these existed: the output schema sent to the model still requires them.
+  touches_shared_write: z.boolean().default(false),
+  touches_multi_step: z.boolean().default(false),
 });
 const EMPTY_FLAGS = Object.fromEntries(Object.keys(FlagsSchema.shape).map((k) => [k, false])) as z.infer<typeof FlagsSchema>;
 

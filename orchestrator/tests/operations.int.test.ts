@@ -18,7 +18,8 @@ import { registerPublisher } from "../src/publish.ts";
 import { NodeFailure, registerExecutor, type Req } from "../src/run-agent.ts";
 
 const FLAGS = { touches_security: false, touches_performance: false, touches_ai: false, touches_schema: false, touches_public_api: false,
-  touches_permissions: false, touches_external_integration: false, touches_cost: false };
+  touches_permissions: false, touches_external_integration: false, touches_cost: false,
+  touches_shared_write: false, touches_multi_step: false };
 const triage = { title: "t", priority: "P2", specialty: "frontend", clear: true, flags: FLAGS, criteria: ["button says Submit order"], summary: "ok" };
 const out: Record<string, (req: Req<unknown>) => unknown> = {
   triage: () => triage,

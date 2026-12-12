@@ -4,6 +4,8 @@ Commands, environment and per-repo config are in [11-reference.md](11-reference.
 
 Upgrading past the discovery node: finish, `orch reject` or `orch clean` tickets paused before the upgrade (old checkpoints lack the discovery fields).
 
+Risk flags carry rules: triage and the planner get the whole map, and the dev, reviewer and QA get the rules of the ticket's active flags (`src/risk-rules.ts`, measured in [20-risk-evals.md](20-risk-evals.md)). A dev that only commits adopted changes gets none.
+
 Incident tickets go from triage straight to the planner and adopted trees straight to the dev, never through `discovery`.
 
 Generated from `src/graph.ts`; regenerate with `buildGraph().getGraphAsync()` then `.drawMermaid()` (needs `TOKEN_BUDGET_TICKET` set).

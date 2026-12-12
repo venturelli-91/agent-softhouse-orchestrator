@@ -4,6 +4,7 @@ import { CRITERIA_GAP, UNTESTED } from "./evidence.ts";
 import { commands, DEFAULT_TEST, type Test } from "./commands.ts";
 import { skipAlerts } from "./test-report.ts";
 import { context, escalate, guarded, log, rulesBlock, sh, ticketData } from "./graph-kit.ts";
+import { riskRules } from "./risk-rules.ts";
 import { runAgent } from "./run-agent.ts";
 import { Brief, cap, CriterionTest, DEV_FILE, summary, type T } from "./ticket.ts";
 
@@ -108,6 +109,7 @@ export const dev = guarded("dev", async (t) => {
       : context(
           ticketData(t),
           devRules(t.test, Number(process.env.TURNS_DEV ?? process.env.TURNS_DEFAULT) || undefined),
+          ...riskRules(t.flags),
           ...taskBlock(t),
           ...committedWork(t),
           ...partialWork(porcelain),

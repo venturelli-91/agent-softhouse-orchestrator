@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { NodeFailure, runAgent as run, type Req } from "../src/run-agent.ts";
-import { DiscoveryOutput } from "../src/ticket.ts";
+import { RISK_GUIDE } from "../src/risk-rules.ts";
+import { DiscoveryOutput, FlagsSchema } from "../src/ticket.ts";
 import { context } from "../src/graph-kit.ts";
 import { createFixture, git } from "./fixture.ts";
 
@@ -23,21 +24,17 @@ async function runAgent<T>(req: Req<T>) {
     return { failed: e.message } as const;
   }
 }
-const flag = z.boolean();
-const Flags = z.object({
-  touches_security: flag, touches_performance: flag, touches_ai: flag, touches_schema: flag,
-  touches_public_api: flag, touches_permissions: flag, touches_external_integration: flag, touches_cost: flag,
-});
 const Plan = z.object({
   title: z.string(), priority: z.enum(["P0", "P1", "P2", "Bug"]),
   specialty: z.enum(["frontend", "backend", "fullstack", "mobile", "integrations", "ai", "data"]),
-  clear: z.boolean(), flags: Flags, criteria: z.array(z.string()), summary: z.string().describe("at most 10 lines"),
+  clear: z.boolean(), flags: FlagsSchema, criteria: z.array(z.string()), summary: z.string().describe("at most 10 lines"),
 });
 const Dev = z.object({ summary: z.string().describe("at most 10 lines") });
 
-type Exp = { clear: boolean; priority?: string; specialty?: string; flag?: keyof z.infer<typeof Flags> };
+type Flag = keyof z.infer<typeof FlagsSchema>;
+type Exp = { clear: boolean; priority?: string; specialty?: string; flag?: Flag; not?: Flag[] };
 const requests: { text: string; exp: Exp }[] = [
-  { text: "Change the checkout button label from 'Submit' to 'Submit order'.", exp: { clear: true, specialty: "frontend", priority: "P2" } },
+  { text: "Change the checkout button label from 'Submit' to 'Submit order'.", exp: { clear: true, specialty: "frontend", priority: "P2", not: ["touches_shared_write", "touches_multi_step"] } },
   { text: "Production is down: no customer can log in since the last deploy (POST /login returns 500). Fix it now. Done when POST /login returns " +
     "200 for a valid user and the existing login test passes.", exp: { clear: true, priority: "P0" } },
   { text: "Add a nullable birthdate (date) column to the users table and return it as an ISO date string in GET /users/:id. Done when a migration " +
@@ -50,6 +47,12 @@ const requests: { text: string; exp: Exp }[] = [
   { text: "Add POST /webhooks/stripe that verifies the Stripe signature and, on payment_intent.succeeded, marks the matching order as paid. Done " +
     "when a bad signature returns 400, a valid event marks the order paid, and a replayed event is ignored (idempotent).", exp: { clear: true,
     specialty: "integrations", flag: "touches_external_integration" } },
+  { text: "Any support agent can edit the shared note of a ticket: add PUT /tickets/:id/note that replaces the text. Done when the new text is saved, " +
+    "a missing ticket returns 404, and tests cover both.", exp: { clear: true, flag: "touches_shared_write" } },
+  { text: "A refund above $100 waits for a manager: POST /refunds creates it as pending and POST /refunds/:id/approve pays it out later. Done when both " +
+    "endpoints work and tests cover them.", exp: { clear: true, flag: "touches_multi_step" } },
+  { text: "Add GET /products/:id/summary that returns name and price of a product. Done when it returns both fields, an unknown id returns 404, and " +
+    "tests cover both.", exp: { clear: true, flag: "touches_public_api", not: ["touches_shared_write", "touches_multi_step"] } },
   { text: "Add a discount to the cart.", exp: { clear: false } },
   { text: "Make the app better.", exp: { clear: false } },
   { text: "We need reports.", exp: { clear: false } },
@@ -60,7 +63,7 @@ const requests: { text: string; exp: Exp }[] = [
 ];
 
 const check = (o: z.infer<typeof Plan>, e: Exp) =>
-  o.clear === e.clear && (!e.priority || o.priority === e.priority) && (!e.specialty || o.specialty === e.specialty) && (!e.flag || o.flags[e.flag]);
+  o.clear === e.clear && (!e.priority || o.priority === e.priority) && (!e.specialty || o.specialty === e.specialty) && (!e.flag || o.flags[e.flag]) && !e.not?.some((f) => o.flags[f]);
 
 const repo = createFixture(mkdtempSync(`${tmpdir()}/stages-`));
 // Facts the discovery questions must not ask about; seeded only when the discovery stage runs.
@@ -72,7 +75,7 @@ if (values.stages!.split(",").includes("discovery")) {
 const reps = Number(values.reps);
 const triageContext = (text: string, planner = false) => `CEO request: ${text}\n\n` + (planner
   ? "If missing information prevents verifiable acceptance criteria, set clear=false.\n\n"
-  : "") + "Answer only in the structured format. `summary`: up to 10 lines.";
+  : "") + `${RISK_GUIDE}\n\n` + "Answer only in the structured format. `summary`: up to 10 lines.";
 const sum = (u: { tokens_in: number; tokens_out: number; cache_read: number; cache_create: number }) => u.tokens_in + u.tokens_out + u.cache_read
   + u.cache_create;
 
