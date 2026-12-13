@@ -26,6 +26,10 @@ issue in the private inbox repo
 
 `orch auto` starts `orch run` and `orch approve` as child processes, so an unattended ticket goes through the same code, locks and gates as a manual one.
 
+## Language
+
+Pull requests (title and body), code and docs are in English even when the idea is not: one rule in `src/run-agent.ts` reaches every role, manual tickets included. Commits follow the repository's own history. The app's texts for its users keep the language of the app or the idea. Comments on the issue have a fixed Portuguese frame around what the agents wrote.
+
 ## What it decides alone
 
 | Pause | Answer |
