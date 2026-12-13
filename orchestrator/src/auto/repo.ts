@@ -132,7 +132,8 @@ export function scaffold(dir: string, idea: Idea, p: Plan) {
 }
 
 export function publishNew(slug: string, dir: string, visibility: Idea["visibility"], gh: Gh = appGh) {
-  gh("repo", "create", slug, visibility === "public" ? "--public" : "--private");
+  // REST, not `gh repo create`: it is the form documented to work with a fine-grained token.
+  gh("api", "-X", "POST", "user/repos", "-f", `name=${slug.split("/")[1]}`, "-F", `private=${visibility !== "public"}`);
   process.env.ORCH_APP_SLUG = slug;
   safeGit(dir, "remote", "add", "origin", `https://github.com/${slug}.git`);
   safeRemoteGit(dir, "push", "-q", "-u", "origin", "main");
