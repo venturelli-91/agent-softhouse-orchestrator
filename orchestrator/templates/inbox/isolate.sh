@@ -5,12 +5,31 @@ sudo useradd --create-home --shell /bin/bash agent
 sudo groupadd orch
 sudo usermod -aG orch agent
 sudo usermod -aG orch "$USER"
-sudo apt-get install -y -qq acl >/dev/null
+sudo apt-get install -y -qq acl bubblewrap >/dev/null
+sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 2>/dev/null || true
 sudo mkdir -p /srv/orch
 sudo chown "$USER":orch /srv/orch
 sudo chmod 2770 /srv/orch
 sudo setfacl -R -m g:orch:rwX,u:"$USER":rwX -d -m g:orch:rwX,u:"$USER":rwX /srv/orch
 chmod 700 "$HOME"
+# Wraps each command the Claude CLI runs: same files, but without the CLI's token and unable to see the CLI's process, which holds it.
+sudo tee /usr/local/bin/orch-shell >/dev/null <<'SH'
+#!/bin/bash
+unset CLAUDE_CODE_OAUTH_TOKEN # before bwrap starts: it stays visible as process 1 of the new namespace
+exec bwrap --dev-bind / / --unshare-pid --proc /proc --die-with-parent -- bash -c "$1"
+SH
+sudo chmod 755 /usr/local/bin/orch-shell
+# The Claude CLI starts a shell and git of its own, outside the wrapper and with its token. What they read at start belongs to root and is
+# empty; the sticky bit lets the agent user create files in its home but not replace these.
+startup=(.bashrc .bash_profile .bash_login .profile .bash_logout .zshenv .zprofile .zshrc .zlogin .gitconfig .config/git/config)
+sudo mkdir -p /home/agent/.config/git
+for f in "${startup[@]}"; do sudo tee "/home/agent/$f" </dev/null >/dev/null; done
+sudo chown root:root /home/agent/.config/git "${startup[@]/#//home/agent/}"
+sudo chmod 644 "${startup[@]/#//home/agent/}"
+sudo chmod 755 /home/agent/.config/git
+sudo chown root:agent /home/agent /home/agent/.config
+sudo setfacl -b /home/agent /home/agent/.config /home/agent/.config/git "${startup[@]/#//home/agent/}" # the image sets ACLs, which win over chmod
+sudo chmod 1770 /home/agent /home/agent/.config
 # The runner image leaves its tool folders writable by everyone: a planted `node` or `gh` would run next to the token.
 sudo find /opt /usr /etc -xdev ! -type l -perm -o+w -exec chmod o-w {} +
 echo agent | sudo tee -a /etc/cron.deny /etc/at.deny >/dev/null
@@ -35,6 +54,15 @@ as_agent ls "$HOME" >/dev/null 2>&1 && fail "the agent user reads the runner's h
 as_agent env | grep -q ORCH_PROBE_SECRET && fail "the environment leaks through sudo"
 [ -n "${GITHUB_ENV:-}" ] && as_agent test -w "$GITHUB_ENV" && fail "the agent user writes to later steps"
 kill "$victim"
+# From /: the agent user cannot enter the folder this script runs in. [p]: sudo puts this command line in the environment too.
+seen=$(cd / && CLAUDE_CODE_OAUTH_TOKEN=probe sudo -n -u agent --preserve-env=CLAUDE_CODE_OAUTH_TOKEN -- \
+  bash -c 'orch-shell "cat /proc/[0-9]*/environ | tr \"\\0\" \"\\n\" | grep -c OAUTH_TOKEN=[p]robe; echo works"' 2>&1 || true)
+[ "$seen" = $'0\nworks' ] || fail "the commands of the dev see the Claude token, or do not run: $seen"
+for f in "${startup[@]}"; do
+  (cd / && as_agent env HOME=/home/agent orch-shell "cd; echo planted > $f; rm -f $f; mv $f moved; mv $(dirname "$f") moved; echo planted > $f") >/dev/null 2>&1 || true
+  [ "$(sudo stat -c '%U %s' "/home/agent/$f" 2>/dev/null)" = "root 0" ] || fail "the agent user can plant ~/$f"
+done
+home=$(cd / && as_agent mkdir -p /home/agent/.cache/probe /home/agent/.config/probe 2>&1) || fail "the agent user cannot use its own home: $home $(sudo ls -la /home/agent /home/agent/.config)"
 IFS=: read -ra folders <<< "$PATH"
 for p in "${folders[@]}" /usr/share/git-core; do
   writable=$(as_agent find -L "$p" -maxdepth 1 -writable ! -type l -print -quit 2>/dev/null || true)

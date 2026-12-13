@@ -41,3 +41,35 @@ jobs:
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name probe --dir "$RUNNER_TEMP/state"
           bash state.sh restore "$HOME/orch-home" /srv/orch/work "$RUNNER_TEMP/state"
           grep -q home "$HOME/orch-home/a" && echo more >> /srv/orch/work/apps/b && sudo -n -u agent bash -c 'echo agent >> /srv/orch/work/apps/b' && echo "state ok"
+  # Needs the Claude secret; a few hundred tokens. The program the dev's shell starts looks for the token in its own environment and in /proc.
+  login:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: |
+          npm install --global --silent "@anthropic-ai/claude-code@$(grep -oP 'CLAUDE_CODE_VERSION: "\K[^"]+' .github/workflows/orch.yml)"
+      - run: bash isolate.sh
+      - name: Claude signs in, and the commands it runs cannot see its token
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || { echo "::error::missing secret CLAUDE_CODE_OAUTH_TOKEN"; exit 1; }
+          umask 007; mkdir /srv/orch/login; cd /srv/orch/login
+          cat > look.mjs <<'JS'
+          import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+          let all = JSON.stringify(process.env);
+          for (const p of readdirSync("/proc").filter((x) => /^\d+$/.test(x))) try { all += readFileSync(`/proc/${p}/environ`, "utf8"); } catch {}
+          writeFileSync("result", all.includes("CLAUDE_CODE_OAUTH_TOKEN") ? "visible" : "hidden");
+          JS
+          git init -q -b main; git config user.name probe; git config user.email probe@x.local; echo '{"name":"p","version":"1.0.0"}' > package.json
+          sudo -n -u agent --preserve-env=CLAUDE_CODE_OAUTH_TOKEN -- env -u XDG_CONFIG_HOME "PATH=$PATH" HOME=/home/agent CLAUDE_CODE_SHELL_PREFIX=/usr/local/bin/orch-shell \
+            claude -p "Run these four commands with Bash, one call each, in this order, then say what each one printed: node look.mjs / npm install is-odd / git add package.json / git commit -m probe" --model claude-haiku-5-5 --max-turns 10 \
+            --setting-sources "" --permission-mode dontAsk --tools Bash --allowedTools "Bash(node look.mjs)" "Bash(npm install *)" "Bash(git add *)" "Bash(git commit *)" < /dev/null
+          echo "token: $(cat result)"; ls node_modules; git log --oneline
+          [ "$(cat result)" = hidden ] && [ -d node_modules/is-odd ] && git log --oneline | grep -q probe && echo "login ok, token hidden"

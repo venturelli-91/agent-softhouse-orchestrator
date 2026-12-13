@@ -12,6 +12,9 @@ const HOLD: Partial<Record<keyof T["flags"], string>> = {
 };
 const SCHEMA = /(^|\/)(migrations?|prisma|drizzle|supabase)\/|\.sql$|(^|\/)schema\.(prisma|ts|js|rb)$/i;
 
+// Manifests and lockfiles this code does not read: any change to one may bring new code in. package.json is compared name by name.
+const MANIFEST = /(^|\/)(uv\.lock|poetry\.lock|pyproject\.toml|requirements[^/]*\.txt|go\.(mod|sum)|Cargo\.(toml|lock)|composer\.(json|lock)|Gemfile(\.lock)?|pom\.xml|build\.gradle(\.kts)?|packages\.lock\.json|Directory\.Packages\.props|[^/]+\.(cs|fs|vb)proj)$/i;
+
 const deps = (manifest: string): Record<string, string> => {
   const p = JSON.parse(manifest || "{}") as Record<string, Record<string, string> | undefined>;
   return { ...p.dependencies, ...p.devDependencies, ...p.optionalDependencies, ...p.peerDependencies };
@@ -31,6 +34,7 @@ export function riskReasons(flags: T["flags"], files: string[], added: string[] 
   const reasons = Object.entries(HOLD).filter(([f]) => flags[f as keyof T["flags"]]).map(([, why]) => why);
   if (files.some((f) => SCHEMA.test(f))) reasons.push("database schema");
   if (pathFlags(files).security) reasons.push("security");
-  if (added.length) reasons.push(`new dependency (${added.join(", ")})`);
+  const brought = [...added, ...files.filter((f) => MANIFEST.test(f))];
+  if (brought.length) reasons.push(`new dependency (${brought.join(", ")})`);
   return [...new Set(reasons)];
 }

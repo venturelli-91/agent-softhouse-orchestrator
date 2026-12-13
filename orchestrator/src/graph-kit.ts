@@ -32,7 +32,7 @@ export const guarded =
   (name: string, fn: (t: T) => Promise<Partial<T>>) =>
   async (t: T): Promise<Partial<T>> => {
     const overrun = budgetExceeded(
-      t.history.filter((h) => h.node !== "docs").map((h) => h.usage),
+      t.history.filter((h) => h.node !== "docs" && h.node !== "lessons").map((h) => h.usage),
       process.env,
       t.task_done,
     );

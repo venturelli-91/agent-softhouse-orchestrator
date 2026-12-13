@@ -6,7 +6,7 @@ Done once. You need a private repository for the ideas and two secrets that only
 
 Create a **private** repository (here: `orch-inbox`), create the label `orch`, and copy `orchestrator/templates/inbox/` into its root. `ORCHESTRATOR_REPO` in `.github/workflows/orch.yml` points to the repository with the orchestrator.
 
-Run the **probe** workflow (Actions tab). It uses no secret and must end with `isolation ok`.
+Run the **probe** workflow (Actions tab). The `probe` job uses no secret and must end with `isolation ok`; after step 2, the `login` job must end with `login ok, token hidden`.
 
 ## 2. Claude token
 

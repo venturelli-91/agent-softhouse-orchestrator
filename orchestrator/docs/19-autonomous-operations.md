@@ -7,7 +7,7 @@ In the inbox repository: **New issue > Ideia**.
 | Field | Meaning |
 |---|---|
 | Ideia | what you want and for whom |
-| Repositório | empty creates a new app; a name changes that repository |
+| Repositório | empty creates a new project; a name changes that repository |
 | Visibilidade | private unless you pick public; only for a new app |
 
 Work starts within a minute. The first comment has the plan, the repository and every decision made for you.

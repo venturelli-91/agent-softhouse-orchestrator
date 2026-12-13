@@ -7,7 +7,7 @@ import { Ticket, type T } from "../src/ticket.ts";
 
 const issue = { number: 7, title: "List", body: "", author: { login: "ana" }, labels: [], comments: [] };
 const line = (title: string) => ({ title, request: `do ${title}`, criteria: ["it works"] });
-const plan = { name: "my-list", problem: "ppp", users: "uuu", scope_in: ["x"], scope_out: [], stories: [], decisions: [{ question: "Where?", decision: "Browser", why: "simple" }], backlog: [line("one"), line("two")] };
+const plan = { name: "my-list", stack: "web" as const, stack_why: "It opens in a browser", problem: "ppp", users: "uuu", scope_in: ["x"], scope_out: [], stories: [], decisions: [{ question: "Where?", decision: "Browser", why: "simple" }], backlog: [line("one"), line("two")] };
 const fresh = (): IdeaState => ({ slug: "ana/my-list", dir: "d", created: false, plan: structuredClone(plan), at: 0, held: "", seen: "", retried: [] });
 const none = { answer: "", note: "", noteAt: "", at: "" };
 const ans = (answer: string) => ({ ...none, answer, at: "t9" });

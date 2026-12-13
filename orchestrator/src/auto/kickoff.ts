@@ -3,10 +3,13 @@ import { z } from "zod";
 import { context } from "../graph-kit.ts";
 import { runAgent } from "../run-agent.ts";
 import type { Idea } from "./idea.ts";
+import { STACK_GUIDE, STACKS } from "./stacks.ts";
 
 const line = z.string().min(3).max(1000);
 export const Plan = z.object({
   name: z.string().regex(/^[a-z][a-z0-9-]{2,40}$/).describe("short kebab-case name for the repository"),
+  stack: z.enum(STACKS).default("web").describe("base of a new project; ignored for an existing repository"),
+  stack_why: z.string().max(1000).default("").describe("the technology and why it fits"),
   problem: line,
   users: line,
   scope_in: z.array(line).min(1).max(12),
@@ -26,7 +29,7 @@ export async function kickoff(idea: Idea, cwd: string, isNew: boolean): Promise<
     context: context(
       `CEO request: ${idea.text}`,
       isNew
-        ? "This is a new application. The repository already has the skeleton in place: Next.js (App Router, src/), TypeScript, Tailwind, Biome, one passing test and CI. Do not plan its setup."
+        ? STACK_GUIDE
         : "The repository in the current folder already exists. Read it first. A small change is one backlog line.",
       "Nobody will answer questions now. Decide each open point yourself with the simplest choice that delivers the value asked, and record it in `decisions` with its why: the CEO reads them and may overturn one.",
       "`backlog`: ordered lines, each a complete request one developer delivers in a small pull request, the most valuable first. At most 8; what does not fit goes to `scope_out`. " +
@@ -46,6 +49,7 @@ export const specMarkdown = (idea: Idea, p: Plan) =>
 
 export const decisionsMarkdown = (p: Plan) =>
   `# Decisions\n\nMade by the orchestrator while nobody was there to ask. The owner confirms or overturns them.\n\n` +
+  (p.stack_why ? `## Technology\n\n${p.stack_why}\n\n` : "") +
   (p.decisions.map((d, i) => `## ${i + 1}. ${d.question}\n\n- **Decision:** ${d.decision}\n- **Why:** ${d.why}\n`).join("\n") || "None.\n");
 
 export const backlogMarkdown = (p: Plan) =>

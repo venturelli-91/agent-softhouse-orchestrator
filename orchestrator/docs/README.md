@@ -30,6 +30,7 @@ the real barriers are code, CLI permissions, an isolated worktree and a minimal 
 | [18-autonomous-setup.md](18-autonomous-setup.md) | inbox repository, the two tokens, settings per app |
 | [19-autonomous-operations.md](19-autonomous-operations.md) | asking, answering, state, problems |
 | [20-risk-evals.md](20-risk-evals.md) | planted defects for the review eval, results before and after each prompt change |
+| [21-study-notes.md](21-study-notes.md) | `lessons/*.txt`: study notes on the critical techniques of each delivery |
 
 ## Decisions and findings (task 1)
 

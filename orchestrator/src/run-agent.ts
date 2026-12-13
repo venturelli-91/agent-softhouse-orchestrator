@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { asAgent } from "./agent-user.ts";
+import { agentUser, asAgent } from "./agent-user.ts";
 import { NodeFailure } from "./node-failure.ts";
 import { dailyCapReached, recordUsage } from "./daily-cap.ts";
 import { type DeepSeek, deepseekFor } from "./deepseek.ts";
@@ -58,7 +58,7 @@ export async function withRetry<T>(fn: () => Promise<T>,
 // Titles, criteria, summaries and explanations become the pull request, so they cannot follow the language of the request.
 export const ENGLISH =
   "Write every field of your answer, code, comments and docs in English, whatever language the request is in. " +
-  "Only two things keep their own language: text you quote, and the text the app shows to its users, which follows the app or, in a new app, the request.";
+  "What keeps its own language: text you quote, the text the app shows to its users (it follows the app or, in a new app, the request), and study notes.";
 
 export function loadPrompt(files: string[], dir = process.env.AGENTS_DIR): string {
   if (!dir) throw new NodeFailure("missing env: AGENTS_DIR");
@@ -103,6 +103,8 @@ export function claudeCall(req: Parameters<typeof claudeArgs>[0], system: string
       ...minimalEnv(req.role, env), ...(PERMISSIONS[req.role].tools.includes(SHELL) ? {} : { CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" }),
       // A machine with no browser login (the cloud runner) signs in with this token; a routed call must not carry it.
       ...(env.CLAUDE_CODE_OAUTH_TOKEN && !ds ? { CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN } : {}), ...ds?.env,
+      // The isolated dev may add libraries: its commands run through a wrapper (isolate.sh) that hides the CLI's token, and no install script or build runs there.
+      ...(agentUser(env) ? { CLAUDE_CODE_SHELL_PREFIX: "/usr/local/bin/orch-shell", npm_config_ignore_scripts: "true", UV_NO_BUILD: "1" } : {}),
     },
   };
 }

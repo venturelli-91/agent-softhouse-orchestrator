@@ -27,6 +27,7 @@ graph TD;
 	webcheck(webcheck)
 	load(load)
 	secrets(secrets)
+	lessons(lessons)
 	publish(publish)
 	ceo_approval(ceo_approval)
 	merge_pr(merge_pr)
@@ -36,6 +37,7 @@ graph TD;
 	__end__([<p>__end__</p>]):::last
 	__start__ --> triage;
 	docs_pre --> secrets;
+	lessons --> publish;
 	triage -.-> dev;
 	triage -.-> discovery;
 	triage -.-> planner;
@@ -62,7 +64,7 @@ graph TD;
 	webcheck -.-> load;
 	webcheck -.-> dev;
 	webcheck -.-> ceo_approval;
-	load -.-> publish;
+	load -.-> lessons;
 	load -.-> dev;
 	load -.-> ceo_approval;
 	publish -.-> ceo_approval;

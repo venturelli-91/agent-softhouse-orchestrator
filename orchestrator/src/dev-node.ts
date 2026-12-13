@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { agentUser } from "./agent-user.ts";
 import { MAX_FILE_LINES, MAX_LINE_COLS, verifyTicket } from "./guardrails.ts";
 import { CRITERIA_GAP, UNTESTED } from "./evidence.ts";
 import { commands, DEFAULT_TEST, type Test } from "./commands.ts";
@@ -32,6 +33,7 @@ export const devRules = (tests: Test = DEFAULT_TEST, turns?: number) => {
   `Run the build and the tests exactly as the repo's scripts define them: never set NODE_ENV yourself, CI does not. ` +
   `A refactor keeps behavior: first add a test that pins the current behavior if none does, never edit an existing test's assertion, ` +
   `and a behavior change goes in its own commit, never in the same commit as the refactor. ` +
+  (agentUser() ? `If the work needs a library, add it with the package manager (npm install <name>, uv add <name>, ...) and commit the manifest and the lockfile. ` : "") +
   `Shell: one simple command per call (git add, git commit, git status, git diff, git log, ${test}); ` +
   `no ';', '&&' or pipes, they are denied, so on a denial retry with a single command.`;
 };

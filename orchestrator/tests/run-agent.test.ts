@@ -44,6 +44,16 @@ test("a role without a shell reads only its own folder: no unscoped read tool an
   }
 });
 
+test("the isolated dev's commands do not get the Claude token, and adding a library runs no install script", () => {
+  const isolated = claudeCall({ role: "dev", schema }, "sys", null, { ...env, ORCH_AGENT_USER: "agent", CLAUDE_CODE_OAUTH_TOKEN: "t" }).env as Record<string, string>;
+  assert.deepEqual([isolated.CLAUDE_CODE_SHELL_PREFIX, isolated.npm_config_ignore_scripts, isolated.UV_NO_BUILD], ["/usr/local/bin/orch-shell", "true", "1"]);
+  // The CLI's own git runs outside the wrapper: the overrides of minimalEnv must survive.
+  const git = Object.fromEntries(Array.from({ length: Number(isolated.GIT_CONFIG_COUNT) }, (_, i) => [isolated[`GIT_CONFIG_KEY_${i}`], isolated[`GIT_CONFIG_VALUE_${i}`]]));
+  assert.equal(git["core.fsmonitor"], "false");
+  assert.ok("core.hooksPath" in git && "core.pager" in git);
+  assert.ok(!("CLAUDE_CODE_SHELL_PREFIX" in claudeCall({ role: "dev", schema }, "sys", null, env).env));
+});
+
 test("model, effort and turns come only from the environment; per-role override", () => {
   const a = claudeArgs({ role: "qa", schema }, "sys", env);
   assert.equal(arg(a, "--model"), "m-qa");

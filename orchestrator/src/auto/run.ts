@@ -41,6 +41,7 @@ function planned(s: IdeaState) {
   const { decisions, backlog, scope_out } = s.plan;
   return [
     `${s.created ? "Criei o repositório" : "Vou trabalhar em"} https://github.com/${s.slug}`,
+    s.created && s.plan.stack_why ? `**Tecnologia:** ${s.plan.stack_why}` : "",
     `**O que vou entregar, em ordem:**\n${backlog.map((l, i) => `${i + 1}. ${l.title}`).join("\n")}`,
     decisions.length ? `**Decidi por você** (comente se quiser mudar):\n${bullets(decisions.map((d) => `${d.question} → **${d.decision}**. ${d.why}`))}` : "",
     scope_out.length ? `**Ficou de fora:**\n${bullets(scope_out)}` : "",

@@ -5,9 +5,10 @@ import { join, resolve } from "node:path";
 import { parseIdea } from "../../src/auto/idea.ts";
 import { finish, ownerOf, queue, replies, RETRY_MARK, say } from "../../src/auto/inbox.ts";
 import { kickoff } from "../../src/auto/kickoff.ts";
-import { appGh, exists, freshClone, isLive, publishNew, scaffold, wipe } from "../../src/auto/repo.ts";
+import { appGh, exists, freshClone, isLive, publishNew, wipe } from "../../src/auto/repo.ts";
 import { newDependencies, riskReasons } from "../../src/auto/risk.ts";
 import { conduct, type IdeaState } from "../../src/auto/run.ts";
+import { LESSONS_LANGUAGE, scaffold } from "../../src/auto/skeleton.ts";
 import { dailyCapReached, workRoot } from "../../src/daily-cap.ts";
 import { safeGit } from "../../src/guardrails.ts";
 import { ticketFile } from "../../src/ticket-store.ts";
@@ -38,7 +39,7 @@ function configure(home: string, dir: string, slug: string, own: Record<string, 
   for (const k of ["webcheck", "load"]) if (k in mine) throw new Error(`${k} is not supported by orch auto yet`);
   const file = join(home, "config.json");
   const all = json(file) ?? {};
-  const defaults = { merge: "auto", publisher: "github", base_repo: slug, install: existsSync(join(dir, "package-lock.json")) };
+  const defaults = { merge: "auto", publisher: "github", base_repo: slug, lessons: LESSONS_LANGUAGE, install: existsSync(join(dir, "package-lock.json")) };
   all.repos = { ...all.repos, [resolve(dir)]: { ...defaults, ...mine } };
   writeFileSync(file, JSON.stringify(all, null, 1));
 }
@@ -100,7 +101,7 @@ export async function auto(c: Ctx) {
           let name = plan.name;
           for (let n = 2; exists(`${owner}/${name}`); n++) name = `${plan.name}-${n}`;
           const at = join(apps, name);
-          scaffold(at, idea, { ...plan, name });
+          await scaffold(at, idea, { ...plan, name });
           publishNew(`${owner}/${name}`, at, idea.visibility);
           return { ...state, slug: `${owner}/${name}`, dir: at, created: true, plan: { ...plan, name } };
         },

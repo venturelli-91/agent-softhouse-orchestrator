@@ -6,19 +6,19 @@ body:
     id: ideia
     attributes:
       label: Ideia
-      description: O que você quer e para quem serve. Pode ser curto.
+      description: Qualquer projeto - site, automação, n8n, pipeline de dados, API, script local. Diga o que quer e para quem serve. Se quiser uma tecnologia específica, cite.
     validations:
       required: true
   - type: input
     id: repositorio
     attributes:
       label: Repositório
-      description: Nome do repositório a mudar. Deixe vazio para criar um aplicativo novo.
+      description: Nome do repositório a mudar. Deixe vazio para criar um projeto novo.
   - type: dropdown
     id: visibilidade
     attributes:
       label: Visibilidade
-      description: Só vale para aplicativo novo.
+      description: Só vale para projeto novo.
       options:
         - Privado
         - Público
