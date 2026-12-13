@@ -29,4 +29,5 @@ export const defaults: Behavior = {
   design: () => ({ verdict: "approved", comments: "", summary: "ok" }),
   qa: () => ({ verdict: "approved", comments: "", summary: "ok" }),
   docs: () => ({ files: [], notes: "" }),
+  lessons: () => ({ lessons: [] }),
 };

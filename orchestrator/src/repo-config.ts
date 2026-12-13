@@ -144,6 +144,8 @@ export const RepoConfig = z.strictObject({
     .array(z.string().regex(/^(?!.*(^|\/)\.\.?(\/|$))[\w.-]+(\/[\w.-]+)*\.md$/, "project_docs entries must be relative .md paths"))
     .max(30)
     .default([]),
+  // Language of the study notes written to lessons/*.txt on each ticket (e.g. "pt-BR"); empty writes none.
+  lessons: z.string().regex(/^([a-z]{2}(-[A-Z]{2})?)?$/, "lessons must be a language code such as pt-BR").default(""),
 });
 export type RepoConfig = z.infer<typeof RepoConfig>;
 

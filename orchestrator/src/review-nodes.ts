@@ -32,7 +32,8 @@ const criteriaMap = (t: T) =>
 // The reviewer must see every changed line: a diff over the limit goes to the CEO instead of being cut (multi-task tickets reach this).
 export const DIFF_LIMIT = 60_000;
 const diff = (t: T) => {
-  const d = sh(t.worktree, "diff", "--no-ext-diff", "--no-textconv", t.base, "HEAD");
+  // Study notes are text written by the graph after QA; when a ticket comes back they must not push the code out of the limit.
+  const d = sh(t.worktree, "diff", "--no-ext-diff", "--no-textconv", t.base, "HEAD", ...(t.lessons_in ? ["--", ".", ":(exclude)lessons/*.txt"] : []));
   if (d.length > DIFF_LIMIT)
     throw new NodeFailure(`diff too large to review in full (${d.length} > ${DIFF_LIMIT} characters): split the work into smaller tickets`);
   return d;

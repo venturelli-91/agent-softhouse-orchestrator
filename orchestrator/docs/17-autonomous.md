@@ -7,7 +7,7 @@ You write an idea as an issue, from a phone. A GitHub Actions job plans it, crea
 ```
 issue in the private inbox repo
   -> kickoff   one planner call: PRD, stories, decisions with their why, ordered backlog (at most 8)
-  -> repo      clone the existing one, or create a new one from a fixed skeleton
+  -> repo      clone the existing one, or create a new one from the skeleton of its stack
   -> tickets   one at a time, each through the graph (dev, review, QA, CI, merge)
   -> policy    answers each pause, or holds the ticket for the owner
   -> issue     comments say what was delivered, what was decided and what waits
@@ -19,12 +19,28 @@ issue in the private inbox repo
 | `src/auto/inbox.ts` | issues and comments; only the repo owner's text counts |
 | `src/auto/idea.ts` | reads the issue form (idea, repository, visibility) |
 | `src/auto/kickoff.ts` | the planning call and the docs rendered from it |
-| `src/auto/repo.ts` | create, clone, skeleton, "is it live?" |
+| `src/auto/repo.ts` | create, clone, "is it live?" |
+| `src/auto/stacks.ts`, `skeleton.ts` | what a new project can start from; its first commit |
 | `src/auto/run.ts` | conducts one idea; all I/O is injected, so it is tested with fakes |
 | `src/auto/policy.ts`, `risk.ts` | pause -> answer or hold; what counts as a risk. Pure functions, no model |
 | `src/agent-user.ts` | runs agent-written code as another OS user |
 
 `orch auto` starts `orch run` and `orch approve` as child processes, so an unattended ticket goes through the same code, locks and gates as a manual one.
+
+## What it can build
+
+The planner picks the base of a new project; a technology named in the idea wins. Adding one is an entry in `src/auto/stacks.ts`.
+
+| Base | For |
+|---|---|
+| `web` | sites, dashboards, apps: Next.js |
+| `node` | automations, bots, APIs, command-line tools, n8n workflows as tested JSON |
+| `python` | data pipelines, spreadsheets, databases, scraping, local scripts, machine learning: uv, pytest, ruff |
+| `other` | anything else that runs on the Ubuntu runner without Docker (Go, Java, .NET, PHP, Ruby, C++...). A model writes the skeleton; two tries to pass its own tests on a clean checkout, or the issue gets the error |
+
+The developer may add libraries, because it runs as the isolated user; in an app that is live a new one still waits for the owner. What needs an account (a hosted database, an n8n server, a cloud) is delivered as code tested with samples and fakes: the owner connects it. Not possible there: iOS builds, anything that needs Docker or a graphical desktop.
+
+Each project also gets study notes: [21-study-notes.md](21-study-notes.md).
 
 ## Language
 
@@ -61,7 +77,7 @@ Pull requests (title and body), code and docs are in English even when the idea 
 | Separate private inbox repo | issues here | this repo is public, and state and ideas of private apps would leak |
 | One idea and one ticket at a time | parallel tickets | no conflicts, predictable use of the plan limit |
 | Another OS user | a container | the same tools work unchanged, and it is proved by a 40-line script |
-| One stack for new apps | any stack | a skeleton that code can guarantee; an existing repo may use any stack |
+| Three fixed skeletons and an open one | a skeleton per technology | the common cases are guaranteed by code; the rest must pass its own tests or nothing is created |
 | A single planning call | one call per role | about a third of the tokens, with the same three prompts |
 
 Not done on purpose: watching production and opening fixes alone, inventing improvements, `webcheck` and `load` (they start a server outside the isolated user, so `orch auto` refuses them).

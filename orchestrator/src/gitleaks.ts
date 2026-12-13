@@ -47,6 +47,16 @@ export const realScan: ScanRunner = (worktree, base, config) => {
 let run: ScanRunner = realScan;
 export const setScanRunner = (r: ScanRunner) => void (run = r);
 
+// The commits after `from`, for a step that commits after the scan node. A host without the scanner already warned there.
+export async function scanCommits(t: T, from: string): Promise<string[]> {
+  try {
+    return await run(t.worktree, from, atBase(t, ".gitleaks.toml") ?? "[extend]\nuseDefault = true\n");
+  } catch (e) {
+    if (e instanceof InfraError) return [];
+    throw e;
+  }
+}
+
 const SUPPRESSOR = /(^|\/)\.gitleaks(\.toml|ignore)$/i;
 const atBase = (t: T, f: string) => (sh(t.worktree, "ls-tree", "--name-only", t.base, "--", f) ? sh(t.worktree, "cat-file", "blob", `${t.base}:${f}`) : null);
 

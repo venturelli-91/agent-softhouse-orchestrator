@@ -1,5 +1,6 @@
 // Defense inside each node: which tools each role gets, and what is allowed or denied.
 import { type Role, SHELL } from "./agent-env.ts";
+import { agentUser } from "./agent-user.ts";
 import { DEFAULT_TEST } from "./commands.ts";
 
 const sh = (...patterns: string[]) => patterns.map((p) => `${SHELL}(${p})`);
@@ -31,6 +32,7 @@ export const PERMISSIONS: Record<Role, { tools: string[]; allow: string[]; deny:
   devops: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
   knowledge: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
   docs: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
+  lessons: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
   dev: {
     tools: [...READ_ONLY, "Write", "Edit", SHELL],
     allow: [
@@ -47,6 +49,9 @@ export const PERMISSIONS: Record<Role, { tools: string[]; allow: string[]; deny:
   },
 };
 
+// Adding a library runs code of its author. Only the isolated user of `orch auto` may do it; elsewhere the CEO installs it.
+export const ADD_PACKAGE = ["npm install *", "uv add *", "uv lock*", "go get *", "go mod tidy", "cargo add *", "composer require *", "dotnet add *", "bundle add *"];
+
 // `test` is the repo's own test command or commands (from .orchestrator.json); the dev may run exactly those.
 // `base` is the ticket's base commit: the dev may squash its own commits back to it (to drop a secret from history), never past it.
 export function permissionArgs(role: Role, test: string | string[] = DEFAULT_TEST, base?: string): string[] {
@@ -54,7 +59,7 @@ export function permissionArgs(role: Role, test: string | string[] = DEFAULT_TES
   const cmds = [test].flat();
   // The exact command, plus the command with arguments: a bare `npm test*` (no space) would also allow `npm testx`.
   const own = [...cmds, ...(cmds.some((c) => c.startsWith("npm")) ? ["npm run typecheck"] : [])].flatMap((c) => [`${SHELL}(${c})`, `${SHELL}(${c} *)`]);
-  const allow = role === "dev" ? [...p.allow, ...own, ...(base ? [`${SHELL}(git reset --soft ${base})`] : [])] : p.allow;
+  const allow = role === "dev" ? [...p.allow, ...own, ...(agentUser() ? sh(...ADD_PACKAGE) : []), ...(base ? [`${SHELL}(git reset --soft ${base})`] : [])] : p.allow;
   return [
     "--permission-mode", "dontAsk",
     "--tools", p.tools.join(","),

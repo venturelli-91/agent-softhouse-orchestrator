@@ -10,7 +10,7 @@ const prompt = (role: string) => join(AGENTS, `${role}.md`);
 // Roles the graph loads by name besides the devs (plan-nodes, review-nodes, project-docs, postmortem), plus the /watchdog-scan ritual agent.
 const GRAPH_ROLES = [
   "triage", "discovery", "demand-analyst", "product-manager", "tech-lead", "code-reviewer", "qa-automation",
-  "security", "performance", "evals-engineer", "docs", "knowledge-manager", "watchdog",
+  "security", "performance", "evals-engineer", "docs", "lessons", "knowledge-manager", "watchdog",
 ];
 
 test("every specialty has a dev prompt, and every role the graph loads has a prompt", () => {

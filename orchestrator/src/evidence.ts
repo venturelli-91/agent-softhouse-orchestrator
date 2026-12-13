@@ -35,7 +35,8 @@ export function verifyEvidence(wt: string, base: string, test: Test = DEFAULT_TE
   if (Number(git("rev-list", "--count", `${base}..HEAD`)) === 0) return { ok: false, reason: "no new commit in the worktree" };
   // With install, whatever the agent left outside the commit is wiped first and node_modules is rebuilt from the lockfile just before the test.
   // Another setup's output is not rebuilt (it would run agent-edited code on the host), so then only node_modules goes and the snapshot guards the rest.
-  if (install && !setupIgnored) git("clean", "-fdXq");
+  // The isolated user of `orch auto` wipes too: there the test commands install what they need (uv, go, composer).
+  if ((install || agentUser()) && !setupIgnored) git("clean", "-fdXq");
   else if (install) {
     const deps = ignoredDeps(wt);
     if (deps.length) git("--literal-pathspecs", "clean", "-fdXq", "--", ...deps);

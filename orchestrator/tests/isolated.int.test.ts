@@ -5,7 +5,8 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { join } from "node:path";
 import { test } from "node:test";
 import { guardRemote } from "../src/agent-user.ts";
-import { scaffold } from "../src/auto/repo.ts";
+import { scaffold } from "../src/auto/skeleton.ts";
+import { verifyEvidence } from "../src/evidence.ts";
 import { realScan } from "../src/gitleaks.ts";
 import { safeGit } from "../src/git-safe.ts";
 import { runTests } from "../src/test-report.ts";
@@ -52,13 +53,36 @@ test("a program planted in the git config runs without the token, and the networ
   rmSync(dir, { recursive: true, force: true });
 });
 
-test("a new app is built by the two users together, and its tests, lint and build pass", { skip, timeout: 600_000 }, () => {
+const go = async () => ({
+  technology: "Go", prepare: ["go mod tidy"], test: ["go vet ./...", "go test ./..."], run: "go run .",
+  files: [
+    { path: ".gitignore", content: "bin/\n" }, { path: "go.mod", content: "module example.com/mylist\n\ngo 1.22\n" },
+    { path: "main.go", content: 'package main\n\nimport "fmt"\n\nfunc Name() string { return "my-list" }\n\nfunc main() { fmt.Println(Name()) }\n' },
+    { path: "main_test.go", content: 'package main\n\nimport "testing"\n\nfunc TestName(t *testing.T) {\n\tif Name() != "my-list" {\n\t\tt.Fatal("wrong name")\n\t}\n}\n' },
+  ],
+});
+
+for (const stack of ["web", "node", "python", "other"] as const)
+test(`a new ${stack} project is built by the two users together and its checks pass`, { skip, timeout: 600_000 }, async () => {
   const parent = sandbox();
   const dir = join(parent, "my-list");
-  const plan = { name: "my-list", problem: "People forget items", users: "Families", scope_in: ["Add items"], scope_out: [], stories: [], decisions: [], backlog: [{ title: "Add items", request: "Add an item", criteria: ["it shows up"] }] };
-  scaffold(dir, { text: "A list", repo: "", visibility: "private" }, plan);
+  const plan = { name: "my-list", stack, stack_why: "Go", problem: "People forget items", users: "Families", scope_in: ["Add items"], scope_out: [], stories: [], decisions: [], backlog: [{ title: "Add items", request: "Add an item", criteria: ["it shows up"] }] };
+  await scaffold(dir, { text: "A list", repo: "", visibility: "private" }, plan, go);
   assert.equal(safeGit(dir, "status", "--porcelain"), "");
   assert.match(safeGit(dir, "ls-files"), /docs\/spec\.md/);
+  if (stack === "python") {
+    // A delivery that adds a library: the agent user installs it and the verification rebuilds everything from the lockfile.
+    const base = safeGit(dir, "rev-parse", "HEAD").trim();
+    execFileSync("sudo", ["-n", "-u", process.env.ORCH_AGENT_USER!, "--", "env", "HOME=/home/agent", `PATH=${process.env.PATH}`, "uv", "add", "duckdb"], { cwd: dir, stdio: "pipe" });
+    writeFileSync(join(dir, "tests", "test_sum.py"), "import duckdb\n\n\ndef test_sum():\n    assert duckdb.sql('select 1 + 1').fetchone() == (2,)\n");
+    safeGit(dir, "add", "-A");
+    safeGit(dir, "-c", "user.name=t", "-c", "user.email=t@x.local", "commit", "-q", "-m", "sum");
+    const commands = ["uv run pytest", "uv run ruff check"];
+    const first = verifyEvidence(dir, base, commands);
+    assert.ok(!first.ok && first.host?.some((h) => h.startsWith("pyproject.toml@")));
+    const v = verifyEvidence(dir, base, commands, false, first.host);
+    assert.ok(v.ok, JSON.stringify(v));
+  }
   execFileSync("sudo", ["rm", "-rf", parent]);
 });
 

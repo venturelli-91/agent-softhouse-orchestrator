@@ -63,6 +63,10 @@ jobs:
           curl -sSfL -o "$RUNNER_TEMP/$asset" "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$asset"
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/$asset" | sha256sum -c -
           sudo tar -xzf "$RUNNER_TEMP/$asset" -C /usr/local/bin gitleaks
+          asset=uv-x86_64-unknown-linux-gnu.tar.gz
+          curl -sSfL -o "$RUNNER_TEMP/$asset" "https://github.com/astral-sh/uv/releases/download/0.13.15/$asset"
+          echo "0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab  $RUNNER_TEMP/$asset" | sha256sum -c -
+          sudo tar -xzf "$RUNNER_TEMP/$asset" --strip-components=1 -C /usr/local/bin
       - name: Isolate the agent user
         if: steps.queue.outputs.open != '0'
         run: bash tool/orchestrator/templates/inbox/isolate.sh

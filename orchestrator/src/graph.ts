@@ -16,6 +16,7 @@ const lessons = (playbooks: string) =>
   playbooks && `Lessons recorded in this repo's playbooks (past failures and decisions; do not repeat them):\n${playbooks}`;
 import { DIFF_LIMIT, design, evidenceNote, qa, reviewer } from "./review-nodes.ts";
 import { deploy, deployTicket, mergeNode, publishNode, verifyDeployNode } from "./ship-nodes.ts";
+import { lessonsNode } from "./lessons.ts";
 import { load } from "./load.ts";
 import { secrets } from "./gitleaks.ts";
 import { webcheck } from "./webcheck.ts";
@@ -55,6 +56,7 @@ export function buildGraph(checkpointer = new MemorySaver()) {
     .addNode("webcheck", webcheck)
     .addNode("load", load)
     .addNode("secrets", secrets)
+    .addNode("lessons", lessonsNode)
     .addNode("publish", publishNode)
     .addNode("ceo_approval", ceoApproval)
     .addNode("merge_pr", mergeNode)
@@ -72,7 +74,8 @@ export function buildGraph(checkpointer = new MemorySaver()) {
     .addConditionalEdges("design", route("qa", "qa"), ["qa", "dev", "ceo_approval"])
     .addConditionalEdges("qa", route("webcheck", "webcheck"), ["webcheck", "dev", "ceo_approval"])
     .addConditionalEdges("webcheck", route("publish", "load"), ["load", "dev", "ceo_approval"])
-    .addConditionalEdges("load", route("publish", "publish"), ["publish", "dev", "ceo_approval"])
+    .addConditionalEdges("load", route("publish", "lessons"), ["lessons", "dev", "ceo_approval"])
+    .addEdge("lessons", "publish")
     .addConditionalEdges("publish", route("approval", "ceo_approval"), ["ceo_approval", "dev"])
     .addConditionalEdges("ceo_approval", afterCeo, ["triage", "discovery", "planner", "dev", "secrets", "reviewer", "design", "qa", "webcheck", "load", "publish", "deploy", "merge_pr", END])
     .addConditionalEdges("merge_pr", afterMerge, ["deploy", "dev", "ceo_approval"])
@@ -115,7 +118,7 @@ export function createWorktree(repo: string, id: string, dir: string, home?: str
   if (activeTickets(repo) >= MAX_ACTIVE_TICKETS) throw new Error(`limit of ${MAX_ACTIVE_TICKETS} active tickets reached`);
   const base_branch = sh(repo, "rev-parse", "--abbrev-ref", "HEAD");
   const base = sh(repo, "rev-parse", "HEAD");
-  const { test, merge, publisher, push_remote, base_repo, disclosure, deploy, install: alias, setup: extra, env, specialties, stack, webcheck, load, project_docs } =
+  const { test, merge, publisher, push_remote, base_repo, disclosure, deploy, install: alias, setup: extra, env, specialties, stack, webcheck, load, project_docs, lessons: lessons_in } =
     loadRepoConfig(repo, base, home);
   const setup = [...new Set([...(alias ? [DEFAULT_INSTALL] : []), ...extra])];
   const install = setup.includes(DEFAULT_INSTALL);
@@ -151,6 +154,7 @@ export function createWorktree(repo: string, id: string, dir: string, home?: str
     load_cfg: load,
     specialties,
     project_docs,
+    lessons_in,
     ...(deploy ? { deploy_target: "command" } : {}),
   };
 }
