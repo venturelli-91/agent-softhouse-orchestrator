@@ -33,6 +33,7 @@ export const PERMISSIONS: Record<Role, { tools: string[]; allow: string[]; deny:
   knowledge: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
   docs: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
   lessons: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
+  owner: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
   dev: {
     tools: [...READ_ONLY, "Write", "Edit", SHELL],
     allow: [

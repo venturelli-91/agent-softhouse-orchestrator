@@ -7,7 +7,7 @@ import { skipAlerts } from "./test-report.ts";
 import { context, escalate, guarded, log, rulesBlock, sh, ticketData } from "./graph-kit.ts";
 import { riskRules } from "./risk-rules.ts";
 import { runAgent } from "./run-agent.ts";
-import { Brief, cap, CriterionTest, DEV_FILE, summary, type T } from "./ticket.ts";
+import { Brief, cap, CriterionTest, DEV_FILE, isCritical, summary, type T } from "./ticket.ts";
 
 const DevOutput = z.object({ summary, brief: Brief, no_change: z.string().optional(), criteria_tests: z.array(CriterionTest).default([]) });
 
@@ -105,6 +105,7 @@ export const dev = guarded("dev", async (t) => {
     role: "dev",
     files: [DEV_FILE[t.specialty]],
     cwd: t.worktree,
+    critical: isCritical(t),
     schema: DevOutput,
     context: t.adopt_tree
       ? context(ticketData(t), ADOPT_RULES, ...committedWork(t), `Uncommitted:\n${porcelain.split("\n").slice(0, 80).join("\n")}`, ...rulesBlock(t))

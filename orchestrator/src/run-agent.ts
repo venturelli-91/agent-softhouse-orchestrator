@@ -28,6 +28,7 @@ export type Req<T> = {
   cwd: string;
   test?: string | string[]; // the repo's test command(s), only used to build the dev's allowlist
   base?: string; // the ticket's base commit, only used to build the dev's allowlist
+  critical?: boolean; // a P0/incident ticket: the model comes from MODEL_CRITICAL, not MODEL_DEFAULT
 };
 export type Result<T> = { output: T; usage: Usage };
 export interface Executor {
@@ -77,10 +78,10 @@ const jsonSchema = (s: z.ZodType) => ({ ...z.toJSONSchema(s), $schema: undefined
 
 // --max-turns counts the StructuredOutput turn of --json-schema, hence the +1.
 // No --bare (it ignores the subscription login); the context is trimmed by the other flags.
-export function claudeArgs(req: Pick<Req<unknown>, "role" | "schema" | "test" | "base">, system: string, env = process.env): string[] {
+export function claudeArgs(req: Pick<Req<unknown>, "role" | "schema" | "test" | "base" | "critical">, system: string, env = process.env): string[] {
   return [
     "-p",
-    "--model", readEnv("MODEL", req.role, env),
+    "--model", readEnv("MODEL", req.role, env, req.critical),
     "--effort", readEnv("EFFORT", req.role, env),
     "--max-turns", String(Number(readEnv("TURNS", req.role, env)) + 1),
     "--system-prompt", system,

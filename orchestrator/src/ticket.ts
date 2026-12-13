@@ -142,3 +142,6 @@ export const Ticket = z.object({
   history: z.array(z.object({ node: z.string(), time: z.string(), result: z.string(), ms: z.number(), usage: z.custom<Usage>().optional() })).default([]),
 });
 export type T = z.infer<typeof Ticket>;
+
+// A P0 or incident ticket is critical: its roles run on MODEL_CRITICAL instead of MODEL_DEFAULT.
+export const isCritical = (t: T) => !!t.incident || t.priority === "P0";

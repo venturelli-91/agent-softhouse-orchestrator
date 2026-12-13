@@ -7,7 +7,7 @@ import { pathFlags } from "./path-flags.ts";
 import { riskRules } from "./risk-rules.ts";
 import { NodeFailure, runAgent } from "./run-agent.ts";
 import { UI_SPECIALTIES } from "./specialties.ts";
-import { cap, summary, type T } from "./ticket.ts";
+import { cap, isCritical, summary, type T } from "./ticket.ts";
 
 export const ReviewOutput = z.object({
   verdict: z.enum(["approved", "rejected"]), comments: z.string(), summary, explanation: z.string().default(""), unmet: z.array(z.string()).default([]), caveats: z.array(z.string()).default([]),
@@ -53,6 +53,7 @@ function reviewStep(name: "reviewer" | "design" | "qa", files: (t: T) => string[
       role: name,
       files: files(t),
       cwd: t.worktree,
+      critical: isCritical(t),
       schema: ReviewOutput,
       context: context(
         ticketData(t),

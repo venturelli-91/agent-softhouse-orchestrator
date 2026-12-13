@@ -1,6 +1,7 @@
 // How good is what `orch auto` understands before it builds? Talks each idea through with a simulated owner, then marks the plan against what they know.
 // --alone: no questions, as when the owner writes "decide por mim".
-// Usage: npm run eval:discovery -- --model <model> [--judge <model>] [--reps 3] [--match <regex>] [--out <folder>] [--controls]
+// Tiers: --model runs discovery + planner (the complex part) and defaults to Opus; --judge marks and defaults to Sonnet; --owner plays the CEO and defaults to Haiku.
+// Usage: npm run eval:discovery -- --model <model> [--judge <model>] [--owner <model>] [--reps 3] [--match <regex>] [--out <folder>] [--controls]
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,11 +15,12 @@ import { git } from "./fixture.ts";
 
 const { values } = parseArgs({
   options: {
-    model: { type: "string" }, judge: { type: "string", default: "claude-sonnet-5-5" }, reps: { type: "string", default: "1" },
+    model: { type: "string", default: "claude-opus-5-5" }, judge: { type: "string", default: "claude-sonnet-5-5" }, owner: { type: "string", default: "claude-haiku-5-5" }, reps: { type: "string", default: "1" },
     match: { type: "string", default: "" }, out: { type: "string" }, controls: { type: "boolean", default: false }, alone: { type: "boolean", default: false },
   },
 });
 process.env.MODEL_REVIEWER = values.judge;
+process.env.MODEL_OWNER = values.owner;
 if (values.model) process.env.MODEL_PLANNER = process.env.MODEL_DISCOVERY = values.model;
 const out = values.out ?? mkdtempSync(join(tmpdir(), "discovery-"));
 mkdirSync(out, { recursive: true });
@@ -78,7 +80,7 @@ async function talk(c: IdeaCase, at: string): Promise<{ plan: Plan; asked: numbe
     let answer = "ok";
     if (!t.plan) {
       const questions = t.open.map((q, i) => `${i + 1}. ${q.question} (recommended: ${q.default})`).join("\n");
-      const { output, usage } = await runAgent({ role: "reviewer", files: [], cwd: mkdtempSync(join(tmpdir(), "owner-")), schema: Reply, context: ownerPrompt(c, questions) });
+      const { output, usage } = await runAgent({ role: "owner", files: [], cwd: mkdtempSync(join(tmpdir(), "owner-")), schema: Reply, context: ownerPrompt(c, questions) });
       usd += usage.cost_usd;
       asked += t.open.length;
       known += output.already_known.length;

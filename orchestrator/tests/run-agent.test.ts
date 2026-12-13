@@ -7,6 +7,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claudeArgs, claudeCall, ENGLISH, loadPrompt, NodeFailure, parseOutput, TransientFailure, withRetry } from "../src/run-agent.ts";
+import { isCritical, Ticket } from "../src/ticket.ts";
 
 const schema = z.object({ ok: z.boolean() });
 const env = { MODEL_DEFAULT: "m-x", EFFORT_DEFAULT: "medium", TURNS_DEFAULT: "8", TURNS_QA: "4", MODEL_QA: "m-qa" };
@@ -60,6 +61,20 @@ test("model, effort and turns come only from the environment; per-role override"
   assert.equal(arg(a, "--max-turns"), "5");
   assert.equal(arg(claudeArgs({ role: "dev", schema }, "sys", env), "--model"), "m-x");
   assert.throws(() => claudeArgs({ role: "dev", schema }, "sys", {}), /missing env/);
+});
+
+test("a critical ticket uses MODEL_CRITICAL, but a per-role override still wins", () => {
+  const e = { ...env, MODEL_CRITICAL: "m-opus" };
+  assert.equal(arg(claudeArgs({ role: "dev", schema, critical: true }, "sys", e), "--model"), "m-opus");
+  assert.equal(arg(claudeArgs({ role: "qa", schema, critical: true }, "sys", e), "--model"), "m-qa");
+  assert.equal(arg(claudeArgs({ role: "dev", schema }, "sys", e), "--model"), "m-x");
+});
+
+test("a ticket is critical when it is P0 or an incident", () => {
+  const t = Ticket.parse({ id: "T-1", request: "r", worktree: "w", base: "b" });
+  assert.equal(isCritical(t), false);
+  assert.equal(isCritical({ ...t, priority: "P0" }), true);
+  assert.equal(isCritical({ ...t, incident: "INC-1" }), true);
 });
 
 test("no model name in the code", () => {
