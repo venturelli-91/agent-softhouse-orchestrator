@@ -6,7 +6,7 @@ import { minimalEnv, PERMISSIONS, SHELL } from "../src/guardrails.ts";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claudeArgs, claudeCall, loadPrompt, NodeFailure, parseOutput, TransientFailure, withRetry } from "../src/run-agent.ts";
+import { claudeArgs, claudeCall, ENGLISH, loadPrompt, NodeFailure, parseOutput, TransientFailure, withRetry } from "../src/run-agent.ts";
 
 const schema = z.object({ ok: z.boolean() });
 const env = { MODEL_DEFAULT: "m-x", EFFORT_DEFAULT: "medium", TURNS_DEFAULT: "8", TURNS_QA: "4", MODEL_QA: "m-qa" };
@@ -86,7 +86,7 @@ test("loadPrompt rejects pointer stubs but loads real prompts", () => {
   writeFileSync(join(dir, "dev.md"), "---\nname: dev\n---\nLeia orchestrator/agents/dev.md e siga.\n");
   writeFileSync(join(dir, "real.md"), "You are real.\n");
   assert.throws(() => loadPrompt(["dev"], dir), (e) => e instanceof NodeFailure && e.message.startsWith("AGENTS_DIR=") && e.message.includes(dir));
-  assert.equal(loadPrompt(["real"], dir), "You are real.");
+  assert.equal(loadPrompt(["real"], dir), `You are real.\n\n---\n\n${ENGLISH}`);
 });
 
 test("needPrompts dies with the one-line stub message before any side effect", async () => {

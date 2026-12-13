@@ -55,15 +55,21 @@ export async function withRetry<T>(fn: () => Promise<T>,
   throw new Error("unreachable");
 }
 
+// Titles, criteria, summaries and explanations become the pull request, so they cannot follow the language of the request.
+export const ENGLISH =
+  "Write every field of your answer, code, comments and docs in English, whatever language the request is in. " +
+  "Only two things keep their own language: text you quote, and the text the app shows to its users, which follows the app or, in a new app, the request.";
+
 export function loadPrompt(files: string[], dir = process.env.AGENTS_DIR): string {
   if (!dir) throw new NodeFailure("missing env: AGENTS_DIR");
-  return files
+  const prompts = files
     .map((a) => {
       const body = readFileSync(join(dir, `${a}.md`), "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
       if (/^Leia .* e siga\.$/.test(body)) throw new NodeFailure(`AGENTS_DIR=${dir} holds pointer stubs, point it at orchestrator/agents`);
       return body;
     })
     .join("\n\n---\n\n");
+  return `${prompts}\n\n---\n\n${ENGLISH}`;
 }
 
 // The CLI does not know the draft 2020-12 that zod declares in $schema.
