@@ -23,7 +23,7 @@ function repo(config?: string) {
 test("the config comes from the base commit, with safe defaults", () => {
   const none = repo();
   assert.deepEqual(loadRepoConfig(none.d, none.base), { test: "npm test", merge: "pr", push_remote: "origin", base_repo: "", disclosure: true,
-    install: false, setup: [], env: [], deploy: null, webcheck: null, load: null, specialties: [...SPECIALTIES], stack: "", project_docs: [] });
+    install: false, setup: [], env: [], deploy: null, webcheck: null, load: null, specialties: [...SPECIALTIES], stack: "", project_docs: [], lessons: "" });
   const some = repo('{"test":"pytest -q","merge":"auto"}');
   assert.deepEqual(loadRepoConfig(some.d, some.base), { test: "pytest -q", merge: "auto", push_remote: "origin", base_repo: "", disclosure: true,
     install: false, setup: [], env: [], deploy: null, webcheck: null, load: null, specialties: [...SPECIALTIES], stack: "", project_docs: [] });
