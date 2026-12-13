@@ -15,6 +15,7 @@
     "watchdog": "node --env-file=.env scripts/watchdog.ts",
     "eval:review": "node --env-file=.env scripts/eval-review.ts",
     "eval:stages": "node --env-file=.env scripts/eval-stages.ts",
+    "eval:discovery": "node --env-file=.env scripts/eval-discovery.ts",
     "eval:dev": "node --env-file=.env scripts/eval-dev.ts",
     "test:unit": "node --test \"tests/!(*.int).test.ts\"",
     "test:int": "node --test \"tests/*.int.test.ts\"",
