@@ -32,9 +32,24 @@ test("an issue becomes merged PRs, a risky one waits for the owner, and their ok
       return { out: `${r.stdout}${r.stderr}`, db, said: db.issue.comments.map((c: { body: string }) => c.body).join("\n---\n") as string };
     };
 
+    const talk = (login: string, body: string) => {
+      const db = JSON.parse(readFileSync(file, "utf8"));
+      db.issue.comments.push({ author: { login }, body, createdAt: String(db.issue.comments.length).padStart(3, "0") });
+      writeFileSync(file, JSON.stringify(db));
+    };
+    const asked = auto();
+    assert.match(asked.said, /O que entendi[\s\S]*Which label\?[\s\S]*Recomendo: Submit order/, asked.out);
+    talk("eve", "ok");
+    assert.equal(auto().db.issue.comments.length, 2, "a stranger does not answer for the owner");
+    talk("ana", "ok");
+    const shown = auto();
+    assert.match(shown.said, /Deliveries, in order[\s\S]*Nada foi criado ainda/, shown.out);
+    assert.equal(shown.db.prs.length, 0);
+    talk("ana", "ok");
+
     const first = auto();
     assert.deepEqual(first.db.prs.map((p: { state: string }) => p.state), ["MERGED", "OPEN"], `${first.out}\n${first.said}`);
-    assert.match(first.said, /Which label\? → \*\*Submit order\*\*/);
+    assert.match(first.said, /Comecei pela entrega 1 de 2/);
     assert.match(first.said, /\*\*2\/2 Second\*\* espera você[\s\S]*permissions[\s\S]*pull\/2/);
     assert.match(first.db.prs[0].body, /unattended/);
     assert.doesNotMatch(first.db.prs[0].body, /approved by a human/);

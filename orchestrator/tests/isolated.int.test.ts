@@ -5,6 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { join } from "node:path";
 import { test } from "node:test";
 import { guardRemote } from "../src/agent-user.ts";
+import { Plan } from "../src/auto/kickoff.ts";
 import { scaffold } from "../src/auto/skeleton.ts";
 import { verifyEvidence } from "../src/evidence.ts";
 import { realScan } from "../src/gitleaks.ts";
@@ -66,7 +67,7 @@ for (const stack of ["web", "node", "python", "other"] as const)
 test(`a new ${stack} project is built by the two users together and its checks pass`, { skip, timeout: 600_000 }, async () => {
   const parent = sandbox();
   const dir = join(parent, "my-list");
-  const plan = { name: "my-list", stack, stack_why: "Go", problem: "People forget items", users: "Families", scope_in: ["Add items"], scope_out: [], stories: [], decisions: [], backlog: [{ title: "Add items", request: "Add an item", criteria: ["it shows up"] }] };
+  const plan = Plan.parse({ name: "my-list", stack, stack_why: "Go", problem: "People forget items", users: "Families", scope_in: ["Add items"], scope_out: [], stories: [], decisions: [], backlog: [{ title: "Add items", request: "Add an item", criteria: ["it shows up"] }] });
   await scaffold(dir, { text: "A list", repo: "", visibility: "private" }, plan, go);
   assert.equal(safeGit(dir, "status", "--porcelain"), "");
   assert.match(safeGit(dir, "ls-files"), /docs\/spec\.md/);

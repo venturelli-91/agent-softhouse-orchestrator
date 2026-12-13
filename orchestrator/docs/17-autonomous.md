@@ -1,12 +1,14 @@
-# `orch auto`: from an idea to merged pull requests, unattended
+# `orch auto`: from an idea to merged pull requests, unattended after your ok
 
-You write an idea as an issue, from a phone. A GitHub Actions job plans it, creates or clones the repository, and takes each delivery through the normal graph to the merge. Setup: [18-autonomous-setup.md](18-autonomous-setup.md). Daily use: [19-autonomous-operations.md](19-autonomous-operations.md).
+You write an idea as an issue, from a phone. A GitHub Actions job asks what is missing, shows a plan and, after your ok, creates or clones the repository, and takes each delivery through the normal graph to the merge. Setup: [18-autonomous-setup.md](18-autonomous-setup.md). Daily use: [19-autonomous-operations.md](19-autonomous-operations.md).
 
 ## Flow
 
 ```
 issue in the private inbox repo
-  -> kickoff   one planner call: PRD, stories, decisions with their why, ordered backlog (at most 8)
+  -> talk      up to 3 rounds of at most 5 questions, each with a recommended answer
+  -> kickoff   one planner call: PRD, decisions with their why, ordered backlog (at most 8), what can go wrong in each delivery
+  -> ok        the owner approves or corrects the PRD; nothing exists on GitHub before that
   -> repo      clone the existing one, or create a new one from the skeleton of its stack
   -> tickets   one at a time, each through the graph (dev, review, QA, CI, merge)
   -> policy    answers each pause, or holds the ticket for the owner
@@ -18,6 +20,7 @@ issue in the private inbox repo
 | `scripts/orch/auto.ts` | the command: wires everything below to the real world |
 | `src/auto/inbox.ts` | issues and comments; only the repo owner's text counts |
 | `src/auto/idea.ts` | reads the issue form (idea, repository, visibility) |
+| `src/auto/discuss.ts` | the conversation: questions, PRD, approval. One step per run, saved in between |
 | `src/auto/kickoff.ts` | the planning call and the docs rendered from it |
 | `src/auto/repo.ts` | create, clone, "is it live?" |
 | `src/auto/stacks.ts`, `skeleton.ts` | what a new project can start from; its first commit |
@@ -46,7 +49,19 @@ Each project also gets study notes: [21-study-notes.md](21-study-notes.md).
 
 Pull requests (title and body), code and docs are in English even when the idea is not: one rule in `src/run-agent.ts` reaches every role, manual tickets included. Commits follow the repository's own history. The app's texts for its users keep the language of the app or the idea. Comments on the issue have a fixed Portuguese frame around what the agents wrote.
 
-## What it decides alone
+## The conversation
+
+The method comes from three skills (grilling, brainstorming, writing-plans), written into the context of the agents; no plugin runs in the cloud.
+
+- **Facts are found, decisions are asked.** It reads the repository first and asks about business rules: what counts, who may do what, limits, timing, repeats, what happens in doubt.
+- **Rounds.** An answer opens the next questions. What is neither asked nor answered is shown as an assumption. A small and clear change has no questions and goes straight to a short PRD.
+- **Failures.** Each delivery lists up to 5 things likely to go wrong for its user and what must happen then. They become acceptance criteria, so each needs a test before the pull request.
+- **Language.** Questions come in the language of the idea. The PRD is kept in English in the repository, and a translation is shown on the issue.
+- **"decide por mim"** in the idea or in a comment skips what is left: no more questions, no approval.
+
+Measured effect: [22-discovery-evals.md](22-discovery-evals.md).
+
+## What it decides alone, after the ok
 
 | Pause | Answer |
 |---|---|
@@ -79,6 +94,7 @@ Pull requests (title and body), code and docs are in English even when the idea 
 | One idea and one ticket at a time | parallel tickets | no conflicts, predictable use of the plan limit |
 | Another OS user | a container | the same tools work unchanged, and it is proved by a 40-line script |
 | Three fixed skeletons and an open one | a skeleton per technology | the common cases are guaranteed by code; the rest must pass its own tests or nothing is created |
+| The owner approves the PRD | start at once | a wrong guess costs every delivery after it; it waits once, at the start |
 | A single planning call | one call per role | about a third of the tokens, with the same three prompts |
 
 Not done on purpose: watching production and opening fixes alone, inventing improvements, `webcheck` and `load` (they start a server outside the isolated user, so `orch auto` refuses them).

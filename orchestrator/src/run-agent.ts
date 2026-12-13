@@ -58,7 +58,7 @@ export async function withRetry<T>(fn: () => Promise<T>,
 // Titles, criteria, summaries and explanations become the pull request, so they cannot follow the language of the request.
 export const ENGLISH =
   "Write every field of your answer, code, comments and docs in English, whatever language the request is in. " +
-  "What keeps its own language: text you quote, the text the app shows to its users (it follows the app or, in a new app, the request), and study notes.";
+  "What keeps its own language: text you quote, the text the app shows to its users (it follows the app or, in a new app, the request), study notes, and messages to the CEO when the context says so.";
 
 export function loadPrompt(files: string[], dir = process.env.AGENTS_DIR): string {
   if (!dir) throw new NodeFailure("missing env: AGENTS_DIR");

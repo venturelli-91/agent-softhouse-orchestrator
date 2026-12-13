@@ -10,7 +10,13 @@ In the inbox repository: **New issue > Ideia**.
 | Repositório | empty creates a new project; a name changes that repository |
 | Visibilidade | private unless you pick public; only for a new app |
 
-Work starts within a minute. The first comment has the plan, the repository and every decision made for you.
+Within a few minutes it answers with what it understood and its questions. Then:
+
+1. Answer in your own words, or `ok` to accept every recommended answer. A question you skip keeps the recommended one.
+2. After at most 3 rounds it shows the PRD. `ok` starts the work; anything else is a correction and brings a new PRD.
+3. The next comment has the repository. From there it goes alone.
+
+Write `decide por mim` in the idea or in a comment to skip the questions and the approval: it decides, starts, and lists what it decided.
 
 ## Answer
 
@@ -19,7 +25,7 @@ Comment on the issue when it says it is waiting:
 | You write | Effect |
 |---|---|
 | `ok` (also `sim`, `pode`, `aprovado`) | go on: approve, or try again after an error |
-| `cancelar` | drops this delivery and goes to the next |
+| `cancelar` | during the questions or the PRD: ends the idea, nothing was created. Later: drops this delivery and goes to the next |
 | anything else | an instruction for the developer, which comes back through review |
 
 Merging the pull request yourself on GitHub also counts as `ok`. A comment made while nothing waits is applied from the next delivery on. To stop an idea, close the issue or remove the label `orch`.

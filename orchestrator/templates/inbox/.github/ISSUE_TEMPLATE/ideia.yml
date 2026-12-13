@@ -1,12 +1,12 @@
 name: Ideia
-description: Escreva o que você quer. O orquestrador planeja, programa, testa e entrega.
+description: Escreva o que você quer. O orquestrador pergunta o que falta, mostra o plano e, com o seu ok, programa, testa e entrega.
 labels: ["orch"]
 body:
   - type: textarea
     id: ideia
     attributes:
       label: Ideia
-      description: Qualquer projeto - site, automação, n8n, pipeline de dados, API, script local. Diga o que quer e para quem serve. Se quiser uma tecnologia específica, cite.
+      description: Qualquer projeto - site, automação, n8n, pipeline de dados, API, script local. Diga o que quer e para quem serve. Se quiser uma tecnologia específica, cite. Para pular as perguntas e o plano, escreva "decide por mim".
     validations:
       required: true
   - type: input

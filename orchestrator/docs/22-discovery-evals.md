@@ -1,6 +1,6 @@
 # Discovery evals: does the plan match what the owner meant?
 
-`npm run eval:discovery -- --model <model> --reps 3` plans eight ideas, written the way an owner types them, and marks each plan against what the owner knows and did not write.
+`npm run eval:discovery -- --model <model> --reps 3` talks eight ideas through with a simulated owner — questions, then a plan — and marks each plan against what the owner knows and did not write. `--alone` skips the questions, as when the owner writes `decide por mim`.
 
 ## What is marked
 
@@ -14,11 +14,15 @@
 
 Each idea hides three decisions and has three failures, except one small clear change, which must stay one delivery. Two ideas are held out: they are never used to adjust a prompt.
 
+The conversation is also counted: questions asked, rounds, and how many questions were about something already written in the idea or the repository — the ones the owner should not have been asked.
+
 ## The judge
 
 A model finds the passages; code accepts a mark only when the passage is really in the document. `--controls` checks the judge first, with a good and a poor document whose marks are known. It got 6 of 6 runs right. Run it after any change to `scripts/eval-judge.ts`.
 
-## Today: one planning call, no questions (2026-12-13, Sonnet, 3 runs per idea)
+## Today: the baseline without questions (2026-12-13, Sonnet, 3 runs per idea)
+
+Measured with `--alone`, before the conversation existed: one planning call, nothing asked. The conversation mode, the default now, is measured next with the same cases.
 
 | Case | Respected | Open | Missed | Failures covered | Deliveries |
 |---|---|---|---|---|---|

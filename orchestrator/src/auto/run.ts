@@ -15,6 +15,7 @@ export type IdeaState = {
   held: string; // what waits for the owner: a pause type, or start, error, loop, merge, incident; "" when nothing
   seen: string; // date of the last owner comment already used
   note?: string; // what the owner wrote while nothing waited for them; goes into the next delivery
+  approved?: boolean; // the owner already read this plan and said ok
   retried: string[]; // `<ticket>:<node>` that already got the one retry
 };
 export type Ticketed = { ticket: T; pending?: Pause };
@@ -39,6 +40,7 @@ const bullets = (items: string[]) => items.map((i) => `- ${i}`).join("\n");
 
 function planned(s: IdeaState) {
   const { decisions, backlog, scope_out } = s.plan;
+  if (s.approved) return `${s.created ? "Criei o repositório" : "Vou trabalhar em"} https://github.com/${s.slug}. Comecei pela entrega 1 de ${backlog.length}: **${backlog[0].title}**.`;
   return [
     `${s.created ? "Criei o repositório" : "Vou trabalhar em"} https://github.com/${s.slug}`,
     s.created && s.plan.stack_why ? `**Tecnologia:** ${s.plan.stack_why}` : "",
