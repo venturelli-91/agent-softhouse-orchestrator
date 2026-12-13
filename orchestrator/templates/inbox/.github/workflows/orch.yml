@@ -76,8 +76,10 @@ jobs:
           [ -z "$run" ] && { echo "no state yet"; exit 0; }
           gh run download "$run" --repo "$GITHUB_REPOSITORY" --name state --dir "$RUNNER_TEMP/state"
           bash tool/orchestrator/templates/inbox/state.sh restore "$HOME/orch-home" /srv/orch/work "$RUNNER_TEMP/state"
+      # Ends before the job does: a job that times out may not save the state.
       - name: Work
         if: steps.queue.outputs.open != '0'
+        timeout-minutes: 325
         working-directory: tool/orchestrator
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -89,6 +91,7 @@ jobs:
           AUTO_CONFIG: ${{ github.workspace }}/config.json
           AUTO_MINUTES: "240"
           PUBLISHER: github
+          MERGE_WAIT_MS: "1800000" # an existing app may have a slow CI
         run: |
           export ORCH_HOME="$HOME/orch-home"
           umask 007
@@ -100,7 +103,7 @@ jobs:
         id: save
         run: bash tool/orchestrator/templates/inbox/state.sh save "$HOME/orch-home" /srv/orch/work "$RUNNER_TEMP/save"
       - if: always() && steps.save.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: state
           path: ${{ runner.temp }}/save

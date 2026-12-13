@@ -1,8 +1,9 @@
-# Proves the agent user is isolated. Uses no secret.
+# Proves the agent user is isolated and the state survives from one run to the next. Uses no secret.
 name: probe
 on: workflow_dispatch
 permissions:
   contents: read
+  actions: read
 jobs:
   probe:
     runs-on: ubuntu-latest
@@ -21,3 +22,22 @@ jobs:
           sudo -n -u agent -- env -u XDG_CONFIG_HOME "PATH=$PATH" HOME=/home/agent claude --version
       - name: A new login shell picks up the group
         run: sudo -n -u "$USER" -g orch bash -c 'umask 007; mkdir /srv/orch/x && git -C /srv/orch/x init -q && sudo -n -u agent touch /srv/orch/x/from-agent && rm -rf /srv/orch/x && echo shared ok'
+      - name: State to carry
+        run: |
+          mkdir -p "$HOME/orch-home" && echo home > "$HOME/orch-home/a"
+          sudo -n -u agent bash -c 'mkdir -p /srv/orch/work/apps && echo work > /srv/orch/work/apps/b'
+          bash state.sh save "$HOME/orch-home" /srv/orch/work "$RUNNER_TEMP/save"
+          sudo rm -rf "$HOME/orch-home" /srv/orch/work
+      - uses: actions/upload-artifact@v7
+        with:
+          name: probe
+          path: ${{ runner.temp }}/save
+          retention-days: 1
+          if-no-files-found: error
+      - name: The state comes back
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name probe --dir "$RUNNER_TEMP/state"
+          bash state.sh restore "$HOME/orch-home" /srv/orch/work "$RUNNER_TEMP/state"
+          grep -q home "$HOME/orch-home/a" && echo more >> /srv/orch/work/apps/b && sudo -n -u agent bash -c 'echo agent >> /srv/orch/work/apps/b' && echo "state ok"

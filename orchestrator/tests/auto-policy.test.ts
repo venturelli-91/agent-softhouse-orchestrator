@@ -5,6 +5,7 @@ import { type Issue, MARK, RETRY_MARK, queue, replies } from "../src/auto/inbox.
 import { type Context, decide, ownerAnswer } from "../src/auto/policy.ts";
 import { newDependencies, riskReasons } from "../src/auto/risk.ts";
 import { FLAGS } from "./helpers/fakes.ts";
+import { publishNew } from "../src/auto/repo.ts";
 
 const ctx = (over: Partial<Context> = {}): Context => ({ risks: [], live: true, retried: false, failedNode: false, ...over });
 const approve = { do: "answer", answer: "approve" };
@@ -105,4 +106,14 @@ test("only a plain git config is trusted with the network", () => {
     ['[remote "other"]\n\turl = https://github.com/ana/shop.git', "remote.other.url"],
   ])
     assert.ok(oddConfigKeys(`${plain}${extra}\n`, "ana/shop").includes(key), extra);
+});
+
+test("a new repository is private unless the owner asked for public", () => {
+  const created = (v: "private" | "public") => {
+    let call = "";
+    assert.throws(() => publishNew("ana/shop", "unused", v, (...a) => { call = a.join(" "); throw new Error("stop"); }), /stop/);
+    return call;
+  };
+  assert.equal(created("private"), "api -X POST user/repos -f name=shop -F private=true");
+  assert.equal(created("public"), "api -X POST user/repos -f name=shop -F private=false");
 });
