@@ -38,9 +38,29 @@ Measured with `--alone`, before the conversation existed: one planning call, not
 
 The plan guesses one decision in ten, shows just over half as assumptions and is silent about a third. The questions it never raises are business rules: which leads matter, who approves a large discount, how much notice an order needs. Over all runs the judge also marked 23 vague criteria, 12 invented facts and 1 undelivered item.
 
+## Today: with questions (2026-12-13, Opus planner, Sonnet judge, Haiku owner, 3 runs per idea)
+
+| Case | Respected | Open | Missed | Failures covered | Questions | Rounds | Asked what was known |
+|---|---|---|---|---|---|---|---|
+| cost spreadsheets | 8/9 | 0/9 | 1/9 | 8/9 | 31 | 7 | 6 |
+| lead alert in n8n | 6/9 | 0/9 | 3/9 | 8/9 | 40 | 9 | 4 |
+| stock API | 9/9 | 0/9 | 0/9 | 8/9 | 43 | 9 | 0 |
+| bakery site | 9/9 | 0/9 | 0/9 | 4/9 | 30 | 7 | 7 |
+| discount in an existing shop | 9/9 | 0/9 | 0/9 | 7/9 | 40 | 9 | 5 |
+| small clear change | none hidden | | | | 0 | 0 | 0 |
+| nightly database backup (held-out) | 9/9 | 0/9 | 0/9 | 7/9 | 26 | 7 | 4 |
+| support ticket classifier (held-out) | 9/9 | 0/9 | 0/9 | 9/9 | 35 | 7 | 3 |
+| **Total** | **59/63** | **0/63** | **4/63** | **51/63** | 245 | 55 | 29 |
+
+Respected 6/63 → 59/63, missed 21/63 → 4/63, failures covered 26/63 → 51/63. The questions surface the business rules the baseline guessed: nothing is left open for the owner, and the four remaining misses are all silent. The small change stays one delivery with no questions, as it must. Over all runs the judge also marked 20 vague criteria, 13 invented facts and 0 undelivered items.
+
+Two things changed at once from the baseline: the questions and the planner model (Opus instead of Sonnet). The jump is their combined effect, not the conversation alone; the held-out ideas stay at 9/9 and 9/9, which argues the gain is not only the model. Attributing it means rerunning the conversation on Sonnet, and the baseline on Opus.
+
+The conversation is not free: 29 of 245 questions (12%) were answerable from the idea or the repository, so the owner would have been asked what they had already said. It also plans more deliveries than the baseline (the discount case, for example, grows from one line to six or seven).
+
 ## Limits
 
 - Three runs show large effects only. A difference of two or three marks is noise.
 - The ideas, the hidden decisions and the prompts have the same author. The held-out ideas reduce that risk, they do not remove it.
 - The marks for vague and invented are the judge's opinion: use them to compare, not as a count of defects.
-- The judge's calls cost US$0.72 for the 24 plans; the cost of the planner's calls was not recorded.
+- The judge's calls cost US$0.72 for the 24 baseline plans and US$1.27 for the conversation (judge plus the simulated owner); the planner's and discovery's calls were not recorded.
