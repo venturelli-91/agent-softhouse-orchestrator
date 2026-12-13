@@ -8,15 +8,16 @@ export const Marks = z.object({
   failures: z.array(z.object({ id: z.number(), covered: z.boolean(), quote })),
   undelivered: z.array(z.string()).describe("items the document puts in scope that no backlog line delivers"),
   vague: z.array(z.string()).describe("acceptance criteria that two people could judge differently, copied exactly"),
-  invented: z.array(z.string()).describe("facts about the owner, the users or the business stated as certain that neither the idea nor the repository says and the document does not mark as decided or assumed"),
+  invented: z.array(z.string()).describe("facts about the owner, the users or the business stated as certain that neither the idea, the conversation nor the repository says and the document does not mark as decided or assumed"),
 });
 export type Marks = z.infer<typeof Marks>;
 
-export const judgePrompt = (c: IdeaCase, doc: string) =>
+export const judgePrompt = (c: IdeaCase, doc: string, told = "") =>
   [
     "You mark a planning document. Judge only what is written in it; do not use tools and do not guess what its author meant.",
     `The owner's idea, as written:\n${c.text}`,
     ...(c.files ? [`The existing repository says:\n${c.files["README.md"]}`] : []),
+    ...(told ? [`The owner also said, in the conversation before it:\n${told}`] : []),
     "The document calls the owner `the CEO`; that is the same person.",
     `What the owner knows and did not write (decisions):\n${c.hidden.map((h, i) => `${i + 1}. ${h}`).join("\n") || "none"}`,
     "Mark each decision by id:\n- respected: the document says it will be built this way. A part of the decision that the document leaves out or changes means it is not respected.\n" +
@@ -24,6 +25,22 @@ export const judgePrompt = (c: IdeaCase, doc: string) =>
     `Failures a user would hit:\n${c.failures.map((f, i) => `${i + 1}. ${f}`).join("\n") || "none"}`,
     "Mark each failure by id: covered only when an acceptance criterion or a listed failure says what must happen in that situation. When the failure names a required result, the document must promise that result too. A general promise to handle errors does not cover it.",
     `The document:\n<document>\n${doc}\n</document>`,
+  ].join("\n\n");
+
+// The owner in the conversation: knows the hidden decisions, and gives one away only to a question about it.
+export const Reply = z.object({
+  answers: z.array(z.object({ question: z.number(), answer: z.string() })),
+  already_known: z.array(z.number()).describe("numbers of the questions whose answer is written in the idea or in the repository"),
+});
+export const ownerPrompt = (c: IdeaCase, questions: string) =>
+  [
+    "You play the owner of an idea, answering questions about it. Be short and natural, in the language of the idea.",
+    `Your idea, as you wrote it:\n${c.text}`,
+    ...(c.files ? [`The existing repository says:\n${c.files["README.md"]}`] : []),
+    `What you know and did not write:\n${c.hidden.map((h) => `- ${h}`).join("\n") || "nothing else"}`,
+    "Answer each question by its number. If it is about something you know, say what you know about that point and nothing about the others. If it is not, answer `ok`, which accepts the recommendation. " +
+      "Never volunteer a point nobody asked about. Do not use tools.",
+    `The questions:\n${questions}`,
   ].join("\n\n");
 
 const plain = (s: string) => s.replace(/[*_`>#]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
