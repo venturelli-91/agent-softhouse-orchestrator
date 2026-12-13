@@ -67,7 +67,8 @@ Pull requests (title and body), code and docs are in English even when the idea 
 - The job holds a GitHub token that can create repositories and merge. Agents, `npm install`, tests, deploy commands and local git run as the OS user `agent`: no sudo, no Docker, and no access to the token. `isolate.sh` proves it on every run and stops the job otherwise; CI tests it with real processes.
 - Before git or `gh` uses the network in a checkout, every process of `agent` is killed and `.git/config` must hold only plain repository data, so a planted filter or credential helper never runs next to the token.
 - Comments and issues from anyone but the owner are ignored.
-- **What remains:** agents need the Claude token to work, so a malicious package could read it, and deploy credentials reach the deploy command. Revoke them if something looks wrong.
+- The commands a developer runs do not see the Claude token either (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`; the `probe` workflow proves it), and adding a library there runs no install script.
+- **What remains:** the `claude` process itself holds its token under the same OS user, and deploy credentials reach the deploy command. Revoke them if something looks wrong.
 
 ## Trade-offs
 

@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { asAgent } from "./agent-user.ts";
+import { agentUser, asAgent } from "./agent-user.ts";
 import { NodeFailure } from "./node-failure.ts";
 import { dailyCapReached, recordUsage } from "./daily-cap.ts";
 import { type DeepSeek, deepseekFor } from "./deepseek.ts";
@@ -103,6 +103,8 @@ export function claudeCall(req: Parameters<typeof claudeArgs>[0], system: string
       ...minimalEnv(req.role, env), ...(PERMISSIONS[req.role].tools.includes(SHELL) ? {} : { CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" }),
       // A machine with no browser login (the cloud runner) signs in with this token; a routed call must not carry it.
       ...(env.CLAUDE_CODE_OAUTH_TOKEN && !ds ? { CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN } : {}), ...ds?.env,
+      // The isolated dev may add libraries: the CLI hides its own token from the commands it runs, and no install script or build runs there.
+      ...(agentUser(env) ? { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1", npm_config_ignore_scripts: "true", UV_NO_BUILD: "1" } : {}),
     },
   };
 }

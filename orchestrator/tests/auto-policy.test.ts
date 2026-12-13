@@ -46,6 +46,7 @@ test("risk comes from a flag or from the diff", () => {
   assert.deepEqual(riskReasons({ ...flags, touches_schema: true }, ["supabase/migrations/1.sql"]), ["database schema"]);
   assert.deepEqual(riskReasons(flags, ["src/auth/session.ts"]), ["security"]);
   assert.deepEqual(riskReasons(flags, ["package.json"], ["left-pad"]), ["new dependency (left-pad)"]);
+  for (const f of ["uv.lock", "go.mod", "api/Cargo.lock", "composer.json", "src/App.csproj", "requirements-dev.txt"]) assert.deepEqual(riskReasons(flags, [f]), [`new dependency (${f})`]);
 });
 
 test("only a dependency that was not there counts as new, and a broken manifest counts as a risk", () => {

@@ -97,6 +97,8 @@ export const Ticket = z.object({
   project_docs: z.array(z.string()).default([]),
   // Not `lessons`: that is the node's name.
   lessons_in: z.string().default(""),
+  // path@blob of the notes the graph committed: only these stay out of the reviewer's diff.
+  lesson_files: z.array(z.string()).default([]),
   // `orch adopt`: the tree of the CEO's own changes; the first dev pass only commits it, unchanged.
   adopt_tree: z.string().default(""),
   rules: z.string().default(""),

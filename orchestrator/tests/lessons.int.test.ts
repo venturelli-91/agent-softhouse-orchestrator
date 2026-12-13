@@ -6,7 +6,8 @@ import { test } from "node:test";
 import { git } from "../scripts/fixture.ts";
 import { setScanRunner } from "../src/gitleaks.ts";
 import { Lesson, renderLesson } from "../src/lessons.ts";
-import { knobs, paused, start } from "./helpers/graph-harness.ts";
+import { BRIEF, commit, defaults } from "./helpers/fakes.ts";
+import { answer, knobs, paused, start } from "./helpers/graph-harness.ts";
 
 const long = "palavra ".repeat(40).trim();
 const note = (file = "idempotent-load", over: object = {}) => Lesson.parse({
@@ -70,4 +71,18 @@ test("a name the path gate refuses is dropped instead of stopping the ticket at 
   const g = await start("T-1", undefined, { lessons_in: "pt-BR" });
   assert.equal(paused(g.r)?.type, "approval");
   assert.deepEqual(warnings(g.r), ["lessons: secret-rotation: name refused"]);
+});
+
+test("when a ticket comes back, only the notes the graph wrote stay out of the reviewer's diff", async () => {
+  const seen: string[] = [];
+  const review = defaults.reviewer!;
+  knobs.override.lessons = () => ({ lessons: [note()] });
+  knobs.override.reviewer = (req) => (seen.push(req.context), review(req));
+  const g = await start("T-1", undefined, { lessons_in: "pt-BR" });
+  knobs.override.dev = (req) => (commit(req.cwd, "agent-dev", "lessons/smuggled.txt", "planted by the dev\n"), { summary: "ok", brief: BRIEF });
+  const r = await answer(g, "change it");
+  assert.equal(paused(r)?.type, "approval");
+  assert.equal(seen.length, 2);
+  assert.ok(seen[1].includes("planted by the dev"));
+  assert.ok(!seen[1].includes("Carga idempotente"));
 });

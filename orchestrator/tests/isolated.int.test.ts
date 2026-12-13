@@ -74,7 +74,7 @@ test(`a new ${stack} project is built by the two users together and its checks p
     // A delivery that adds a library: the agent user installs it and the verification rebuilds everything from the lockfile.
     const base = safeGit(dir, "rev-parse", "HEAD").trim();
     execFileSync("sudo", ["-n", "-u", process.env.ORCH_AGENT_USER!, "--", "env", "HOME=/home/agent", `PATH=${process.env.PATH}`, "uv", "add", "duckdb"], { cwd: dir, stdio: "pipe" });
-    writeFileSync(join(dir, "tests", "test_sum.py"), "import duckdb\n\n\ndef test_sum():\n    assert duckdb.sql('select 1 + 1').fetchone() == (2,)\n");
+    writeFileSync(join(dir, "tests", "test_sum.py"), "import duckdb\n\n\ndef test_sum():\n    assert duckdb.sql('select 1 + 1').fetchall() == [(2,)]\n");
     safeGit(dir, "add", "-A");
     safeGit(dir, "-c", "user.name=t", "-c", "user.email=t@x.local", "commit", "-q", "-m", "sum");
     const commands = ["uv run pytest", "uv run ruff check"];

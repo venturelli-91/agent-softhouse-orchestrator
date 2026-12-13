@@ -6,11 +6,11 @@ import { z } from "zod";
 import { scanCommits } from "./gitleaks.ts";
 import { log, sh, ticketData } from "./graph-kit.ts";
 import { secretPaths } from "./guardrails.ts";
+import { LESSONS_DIR, lessonFiles } from "./lesson-files.ts";
 import { runAgent, type Usage } from "./run-agent.ts";
 import { stripControl } from "./ticket-store.ts";
 import type { T } from "./ticket.ts";
 
-export const LESSONS_DIR = "lessons";
 const INDEX = "00-index.txt";
 const WIDTH = 96;
 const DIFF_SHOWN = 40_000;
@@ -134,7 +134,9 @@ export async function lessonsNode(t: T): Promise<Partial<T>> {
     // The secret scan of the graph ran before this commit existed.
     const found = await scanCommits(t, before);
     if (found.length) throw new Error(`possible secret in the notes (${found.slice(0, 3).join(", ")}): not kept`);
-    return done(warnings, `${ok.length} note(s): ${ok.map((l) => l.file).join(", ")}`, usage);
+    const mine = [INDEX, ...ok.map((l) => `${l.file}.txt`)].map((f) => `${LESSONS_DIR}/${f}@`);
+    const lesson_files = [...t.lesson_files, ...lessonFiles(t.worktree).filter((k) => mine.some((m) => k.startsWith(m)))];
+    return { ...done(warnings, `${ok.length} note(s): ${ok.map((l) => l.file).join(", ")}`, usage), lesson_files };
   } catch (e) {
     sh(t.worktree, "reset", "-q", "--hard", before);
     sh(t.worktree, "clean", "-fdq", "--", LESSONS_DIR);

@@ -44,6 +44,12 @@ test("a role without a shell reads only its own folder: no unscoped read tool an
   }
 });
 
+test("the isolated dev's commands do not get the Claude token, and adding a library runs no install script", () => {
+  const isolated = claudeCall({ role: "dev", schema }, "sys", null, { ...env, ORCH_AGENT_USER: "agent", CLAUDE_CODE_OAUTH_TOKEN: "t" }).env as Record<string, string>;
+  assert.deepEqual([isolated.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, isolated.npm_config_ignore_scripts, isolated.UV_NO_BUILD], ["1", "true", "1"]);
+  assert.ok(!("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB" in claudeCall({ role: "dev", schema }, "sys", null, env).env));
+});
+
 test("model, effort and turns come only from the environment; per-role override", () => {
   const a = claudeArgs({ role: "qa", schema }, "sys", env);
   assert.equal(arg(a, "--model"), "m-qa");
