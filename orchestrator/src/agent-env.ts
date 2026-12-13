@@ -51,8 +51,9 @@ export function minimalEnv(role: Role, src: Env = process.env): Record<string, s
 }
 
 // MODEL, EFFORT, TURNS: <NAME>_<ROLE> overrides <NAME>_DEFAULT. Missing = failure (closed).
-export function readEnv(name: "MODEL" | "EFFORT" | "TURNS", role: Role, src: Env = process.env): string {
-  const v = src[`${name}_${role.toUpperCase()}`] ?? src[`${name}_DEFAULT`];
-  if (!v) throw new NodeFailure(`missing env: ${name}_${role.toUpperCase()} or ${name}_DEFAULT`);
+// `critical` (a P0 or incident ticket) prefers <NAME>_CRITICAL over <NAME>_DEFAULT: the strongest model handles critical work.
+export function readEnv(name: "MODEL" | "EFFORT" | "TURNS", role: Role, src: Env = process.env, critical = false): string {
+  const v = src[`${name}_${role.toUpperCase()}`] ?? (critical ? src[`${name}_CRITICAL`] : undefined) ?? src[`${name}_DEFAULT`];
+  if (!v) throw new NodeFailure(`missing env: ${name}_${role.toUpperCase()} or ${name}_${critical ? "CRITICAL" : "DEFAULT"}`);
   return v;
 }

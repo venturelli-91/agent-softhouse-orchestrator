@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { SPECIALTIES, type Specialty } from "./specialties.ts";
-import { briefingMarkdown, cap, Criterion, DiscoveryOutput, FlagsSchema, summary, type T } from "./ticket.ts";
+import { briefingMarkdown, cap, Criterion, DiscoveryOutput, FlagsSchema, isCritical, summary, type T } from "./ticket.ts";
 import { context, guarded, log } from "./graph-kit.ts";
 import { RISK_GUIDE } from "./risk-rules.ts";
 import { runAgent } from "./run-agent.ts";
@@ -34,6 +34,7 @@ export const triage = guarded("triage", async (t) => {
     role: "triage",
     files: ["triage"],
     cwd: t.worktree,
+    critical: isCritical(t),
     schema: TriageOutput.extend({ specialty: only(t) }),
     context: context(`CEO request: ${t.request}`, ...teamNote(t), RISK_GUIDE, SPLIT_RULE),
   });
@@ -56,6 +57,7 @@ export const discovery = guarded("discovery", async (t) => {
     role: "discovery",
     files: ["discovery"],
     cwd: t.worktree,
+    critical: isCritical(t),
     schema: DiscoveryOutput,
     context: context(
       `CEO request: ${t.request}`,
@@ -80,6 +82,7 @@ export const planner = guarded("planner", async (t) => {
     role: "planner",
     files: ["demand-analyst", "product-manager", "tech-lead"],
     cwd: t.worktree,
+    critical: isCritical(t),
     schema: PlanOutput.extend({ specialty: only(t) }),
     context: context(
       `CEO request: ${t.request}`,
