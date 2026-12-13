@@ -5,12 +5,20 @@ sudo useradd --create-home --shell /bin/bash agent
 sudo groupadd orch
 sudo usermod -aG orch agent
 sudo usermod -aG orch "$USER"
-sudo apt-get install -y -qq acl >/dev/null
+sudo apt-get install -y -qq acl bubblewrap >/dev/null
+sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 2>/dev/null || true
 sudo mkdir -p /srv/orch
 sudo chown "$USER":orch /srv/orch
 sudo chmod 2770 /srv/orch
 sudo setfacl -R -m g:orch:rwX,u:"$USER":rwX -d -m g:orch:rwX,u:"$USER":rwX /srv/orch
 chmod 700 "$HOME"
+# Wraps each command the Claude CLI runs: same files, but without the CLI's token and unable to see the CLI's process, which holds it.
+sudo tee /usr/local/bin/orch-shell >/dev/null <<'SH'
+#!/bin/bash
+unset CLAUDE_CODE_OAUTH_TOKEN # before bwrap starts: it stays visible as process 1 of the new namespace
+exec bwrap --dev-bind / / --unshare-pid --proc /proc --die-with-parent -- bash -c "$1"
+SH
+sudo chmod 755 /usr/local/bin/orch-shell
 # The runner image leaves its tool folders writable by everyone: a planted `node` or `gh` would run next to the token.
 sudo find /opt /usr /etc -xdev ! -type l -perm -o+w -exec chmod o-w {} +
 echo agent | sudo tee -a /etc/cron.deny /etc/at.deny >/dev/null
@@ -35,6 +43,10 @@ as_agent ls "$HOME" >/dev/null 2>&1 && fail "the agent user reads the runner's h
 as_agent env | grep -q ORCH_PROBE_SECRET && fail "the environment leaks through sudo"
 [ -n "${GITHUB_ENV:-}" ] && as_agent test -w "$GITHUB_ENV" && fail "the agent user writes to later steps"
 kill "$victim"
+# From /: the agent user cannot enter the folder this script runs in. [p]: sudo puts this command line in the environment too.
+seen=$(cd / && CLAUDE_CODE_OAUTH_TOKEN=probe sudo -n -u agent --preserve-env=CLAUDE_CODE_OAUTH_TOKEN -- \
+  bash -c 'orch-shell "cat /proc/[0-9]*/environ | tr \"\\0\" \"\\n\" | grep -c OAUTH_TOKEN=[p]robe; echo works"' 2>&1 || true)
+[ "$seen" = $'0\nworks' ] || fail "the commands of the dev see the Claude token, or do not run: $seen"
 IFS=: read -ra folders <<< "$PATH"
 for p in "${folders[@]}" /usr/share/git-core; do
   writable=$(as_agent find -L "$p" -maxdepth 1 -writable ! -type l -print -quit 2>/dev/null || true)

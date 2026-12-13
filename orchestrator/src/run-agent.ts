@@ -103,8 +103,8 @@ export function claudeCall(req: Parameters<typeof claudeArgs>[0], system: string
       ...minimalEnv(req.role, env), ...(PERMISSIONS[req.role].tools.includes(SHELL) ? {} : { CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" }),
       // A machine with no browser login (the cloud runner) signs in with this token; a routed call must not carry it.
       ...(env.CLAUDE_CODE_OAUTH_TOKEN && !ds ? { CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN } : {}), ...ds?.env,
-      // The isolated dev may add libraries: the CLI hides its own token from the commands it runs, and no install script or build runs there.
-      ...(agentUser(env) ? { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1", npm_config_ignore_scripts: "true", UV_NO_BUILD: "1" } : {}),
+      // The isolated dev may add libraries: its commands run through a wrapper (isolate.sh) that hides the CLI's token, and no install script or build runs there.
+      ...(agentUser(env) ? { CLAUDE_CODE_SHELL_PREFIX: "/usr/local/bin/orch-shell", npm_config_ignore_scripts: "true", UV_NO_BUILD: "1" } : {}),
     },
   };
 }

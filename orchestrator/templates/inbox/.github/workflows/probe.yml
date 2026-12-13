@@ -67,7 +67,9 @@ jobs:
           for (const p of readdirSync("/proc").filter((x) => /^\d+$/.test(x))) try { all += readFileSync(`/proc/${p}/environ`, "utf8"); } catch {}
           writeFileSync("result", all.includes("CLAUDE_CODE_OAUTH_TOKEN") ? "visible" : "hidden");
           JS
-          sudo -n -u agent --preserve-env=CLAUDE_CODE_OAUTH_TOKEN -- env -u XDG_CONFIG_HOME "PATH=$PATH" HOME=/home/agent CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 \
-            claude -p "Run this exact command once with Bash, then answer done: node look.mjs" --model claude-haiku-5-5 --max-turns 4 \
-            --setting-sources "" --permission-mode dontAsk --tools Bash --allowedTools "Bash(node look.mjs)" < /dev/null
-          [ "$(cat result)" = hidden ] && echo "login ok, token hidden"
+          git init -q -b main; git config user.name probe; git config user.email probe@x.local; echo '{"name":"p","version":"1.0.0"}' > package.json
+          sudo -n -u agent --preserve-env=CLAUDE_CODE_OAUTH_TOKEN -- env -u XDG_CONFIG_HOME "PATH=$PATH" HOME=/home/agent CLAUDE_CODE_SHELL_PREFIX=/usr/local/bin/orch-shell \
+            claude -p "Run these four commands with Bash, one call each, in this order, then say what each one printed: node look.mjs / npm install is-odd / git add package.json / git commit -m probe" --model claude-haiku-5-5 --max-turns 10 \
+            --setting-sources "" --permission-mode dontAsk --tools Bash --allowedTools "Bash(node look.mjs)" "Bash(npm install *)" "Bash(git add *)" "Bash(git commit *)" < /dev/null
+          echo "token: $(cat result)"; ls node_modules; git log --oneline
+          [ "$(cat result)" = hidden ] && [ -d node_modules/is-odd ] && git log --oneline | grep -q probe && echo "login ok, token hidden"
