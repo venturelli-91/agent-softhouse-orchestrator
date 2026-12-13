@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join, resolve } from "node:path";
 import { parseIdea } from "../../src/auto/idea.ts";
 import { finish, ownerOf, queue, replies, RETRY_MARK, say } from "../../src/auto/inbox.ts";
-import { kickoff } from "../../src/auto/kickoff.ts";
+import { askRound, discuss, makePlan, type Talk, translatePlan } from "../../src/auto/discuss.ts";
 import { appGh, exists, freshClone, isLive, publishNew, wipe } from "../../src/auto/repo.ts";
 import { newDependencies, riskReasons } from "../../src/auto/risk.ts";
 import { conduct, type IdeaState } from "../../src/auto/run.ts";
@@ -55,14 +55,19 @@ export async function auto(c: Ctx) {
   for (const issue of queue(inbox)) {
     if (dailyCapReached() || Date.now() > stopAt) break;
     const file = join(dir, `${issue.number}.json`);
-    type Saved = IdeaState | { error: true; seen: string };
+    type Saved = IdeaState | Talk | { error: true; seen: string };
     const idea = () => {
       const saved = json(file) as Saved | null;
-      return saved && !("error" in saved) ? saved : null;
+      return saved && "plan" in saved && !("talking" in saved) ? saved : null;
+    };
+    const talking = () => {
+      const saved = json(file) as Saved | null;
+      return saved && "talking" in saved ? saved : null;
     };
     const known = idea();
+    const talk = talking();
     const said = replies(issue, owner, (json(file) as Saved | null)?.seen);
-    if (existsSync(file) && !known && said.at === (json(file) as Saved).seen) continue;
+    if (existsSync(file) && !known && !talk && said.at === (json(file) as Saved).seen) continue;
     const speak = (text: string) => say(inbox, issue.number, text);
     // One folder per idea, so wiping it never touches another idea's ticket.
     const apps = join(workRoot(), "apps", String(issue.number));
@@ -77,6 +82,42 @@ export async function auto(c: Ctx) {
       configure(c.home, at, slug, own);
     };
     try {
+      let agreed: Awaited<ReturnType<typeof discuss>> | null = null;
+      if (!known) {
+        const asked = talk?.idea ?? parseIdea(issue, owner, [said.note, said.answer].filter(Boolean));
+        let ground = "";
+        // Cloned only when the conversation really goes on: most runs find no answer yet.
+        const read = () => {
+          if (ground) return ground;
+          if (asked.repo) {
+            const slug = `${owner}/${asked.repo}`;
+            if (!exists(slug)) throw new Error(`não encontrei o repositório ${slug}`);
+            ground = join(apps, asked.repo);
+            checkout(slug, ground);
+          } else {
+            // An empty folder: the planner must not read the other apps.
+            ground = join(workRoot(), "empty");
+            mkdirSync(ground, { recursive: true });
+          }
+          return ground;
+        };
+        agreed = await discuss(asked, talk, said, {
+          say: speak,
+          save: (t) => writeFileSync(file, JSON.stringify(t, null, 1)),
+          ask: (t) => askRound(t, read(), !asked.repo),
+          plan: (t, free) => makePlan(t, read(), !asked.repo, free),
+          translate: translatePlan,
+        });
+        if (agreed.do === "cancel") {
+          speak("Cancelei esta ideia. Nada foi criado.");
+          finish(inbox, issue.number);
+          wipe(apps);
+        }
+        if (agreed.do !== "build") {
+          console.log(`#${issue.number}: ${agreed.do}`);
+          continue;
+        }
+      }
       const outcome = await conduct(issue, known, said, {
         say: speak,
         finish: () => {
@@ -85,19 +126,15 @@ export async function auto(c: Ctx) {
         },
         save: (s) => writeFileSync(file, JSON.stringify(s, null, 1)),
         start: async () => {
-          const idea = parseIdea(issue, owner, [said.note, said.answer].filter(Boolean));
-          const state = { at: 0, held: "", seen: "", retried: [] };
+          if (agreed?.do !== "build") throw new Error("no plan to build");
+          const { idea, plan, approved } = agreed;
+          const state = { at: 0, held: "", seen: "", retried: [], approved };
           if (idea.repo) {
             const slug = `${owner}/${idea.repo}`;
-            if (!exists(slug)) throw new Error(`não encontrei o repositório ${slug}`);
             const at = join(apps, idea.repo);
             checkout(slug, at);
-            return { ...state, slug, dir: at, created: false, plan: await kickoff(idea, at, false) };
+            return { ...state, slug, dir: at, created: false, plan };
           }
-          // An empty folder: the planner must not read the other apps.
-          const empty = join(workRoot(), "empty");
-          mkdirSync(empty, { recursive: true });
-          const plan = await kickoff(idea, empty, true);
           let name = plan.name;
           for (let n = 2; exists(`${owner}/${name}`); n++) name = `${plan.name}-${n}`;
           const at = join(apps, name);
@@ -128,7 +165,7 @@ export async function auto(c: Ctx) {
       console.error(`#${issue.number}: ${(e as Error).message}`);
       if (limit) break;
       // The plan may already be saved: an error after it must not make the idea start over.
-      const planned = idea();
+      const planned = idea() ?? talking();
       if (!planned) writeFileSync(file, JSON.stringify({ error: true, seen: said.at }));
       const text = planned
         ? `Parei por um erro e tento de novo na próxima execução: ${(e as Error).message.slice(0, 600)}`

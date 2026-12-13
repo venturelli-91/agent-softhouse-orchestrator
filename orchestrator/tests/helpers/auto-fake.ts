@@ -42,6 +42,12 @@ function gh(args: string[]): string {
 cp.execFileSync = ((bin: string, args: string[], o: object) => (bin === "gh" ? gh(args) : real(bin, args, o as never))) as never;
 syncBuiltinESMExports();
 
+// The conversation: one question, then nothing left to ask. The PRD comes back as it went.
+defaults.discovery = (req) => ({ understood: "The button must say what it does", ready: /The CEO answered/.test(req.context),
+  questions: /The CEO answered/.test(req.context) ? [] : [{ question: "Which label?", why: "It is the change", default: "Submit order" }] });
+const docs = defaults.docs;
+defaults.docs = (req) => (/^Translate the document/.test(req.context) ? { markdown: /<document>\n([\s\S]*)\n<\/document>/.exec(req.context)![1] } : docs!(req));
+
 const n = () => db().prs.length + 1;
 defaults.planner = (req) =>
   req.files.includes("demand-analyst")

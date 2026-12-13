@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseIdea } from "../src/auto/idea.ts";
+import { Plan, requestOf } from "../src/auto/kickoff.ts";
 import { type Deps, conduct, type IdeaState, type Ticketed } from "../src/auto/run.ts";
 import type { Pause } from "../src/auto/policy.ts";
 import { Ticket, type T } from "../src/ticket.ts";
 
 const issue = { number: 7, title: "List", body: "", author: { login: "ana" }, labels: [], comments: [] };
 const line = (title: string) => ({ title, request: `do ${title}`, criteria: ["it works"] });
-const plan = { name: "my-list", stack: "web" as const, stack_why: "It opens in a browser", problem: "ppp", users: "uuu", scope_in: ["x"], scope_out: [], stories: [], decisions: [{ question: "Where?", decision: "Browser", why: "simple" }], backlog: [line("one"), line("two")] };
+const plan = Plan.parse({ name: "my-list", stack: "web" as const, stack_why: "It opens in a browser", problem: "ppp", users: "uuu", scope_in: ["a list"], scope_out: [], stories: [], decisions: [{ question: "Where?", decision: "Browser", why: "simple" }], backlog: [line("one"), line("two")] });
 const fresh = (): IdeaState => ({ slug: "ana/my-list", dir: "d", created: false, plan: structuredClone(plan), at: 0, held: "", seen: "", retried: [] });
 const none = { answer: "", note: "", noteAt: "", at: "" };
 const ans = (answer: string) => ({ ...none, answer, at: "t9" });
@@ -195,4 +196,14 @@ test("a comment made before the start joins the idea and leaves the form answers
 test("a repo of someone else or an odd name is refused", () => {
   assert.throws(() => parseIdea({ title: "T", body: form("x", "eve/shop", "Privado") }, "ana"), /must belong to ana/);
   assert.throws(() => parseIdea({ title: "T", body: form("x", "--upload", "Privado") }, "ana"), /not a repository name/);
+});
+
+test("a plan the owner approved is not told twice, and each predicted failure becomes something to deliver", async () => {
+  const w = world({});
+  w.deps.start = async () => ({ ...fresh(), created: true, approved: true });
+  await conduct(issue, null, none, w.deps);
+  assert.match(w.said[0], /Criei o repositório[\s\S]*entrega 1 de 2/);
+  assert.doesNotMatch(w.said[0], /Decidi por você/);
+  const request = requestOf({ title: "One", request: "do", criteria: ["works"], failures: [{ when: "When the folder is empty", then: "it stops with a message" }] });
+  assert.match(request, /Done when:\n- works\n- When the folder is empty: it stops with a message/);
 });
