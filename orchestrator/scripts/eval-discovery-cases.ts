@@ -94,6 +94,16 @@ export const ideaCases: IdeaCase[] = [
     ],
     failures: ["An e-mail carries instructions meant to manipulate the model", "The model is unavailable or answers outside the list of categories", "A reply in the same thread creates a second ticket"],
   },
+  {
+    name: "review reply drafts with AI",
+    text: "Quero uma ferramenta em Python que use IA para escrever um rascunho de resposta para cada avaliação que os clientes deixam da minha loja. Eu leio e publico.",
+    hidden: [
+      "A good reply mentions the specific point the customer complained about or praised, and never promises a refund or a discount",
+      "The examples to judge the replies are 20 old reviews with the reply the owner actually published",
+      "It is good enough to use when at least 9 of 10 drafts can be published without rewriting; below that it must not be used",
+    ],
+    failures: ["The model is unavailable or no key is configured", "A review carries text meant to manipulate the model", "A later change to the prompt makes the replies worse and nobody notices"],
+  },
 ];
 
 // Hand-written documents with a known mark: if the judge misses these, its other marks mean nothing.

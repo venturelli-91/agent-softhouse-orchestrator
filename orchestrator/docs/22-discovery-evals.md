@@ -1,6 +1,6 @@
 # Discovery evals: does the plan match what the owner meant?
 
-`npm run eval:discovery -- --model <model> --reps 3` talks eight ideas through with a simulated owner — questions, then a plan — and marks each plan against what the owner knows and did not write. `--alone` skips the questions, as when the owner writes `decide por mim`.
+`npm run eval:discovery -- --model <model> --reps 3` talks nine ideas through with a simulated owner — questions, then a plan — and marks each plan against what the owner knows and did not write. `--alone` skips the questions, as when the owner writes `decide por mim`.
 
 ## What is marked
 
@@ -20,9 +20,9 @@ The conversation is also counted: questions asked, rounds, and how many question
 
 A model finds the passages; code accepts a mark only when the passage is really in the document. `--controls` checks the judge first, with a good and a poor document whose marks are known. It got 6 of 6 runs right. Run it after any change to `scripts/eval-judge.ts`.
 
-## Today: the baseline without questions (2026-12-13, Sonnet, 3 runs per idea)
+## The baseline without questions (2026-12-13, Sonnet, 3 runs per idea)
 
-Measured with `--alone`, before the conversation existed: one planning call, nothing asked. The conversation mode, the default now, is measured next with the same cases.
+Measured with `--alone`, before the conversation existed: one planning call, nothing asked. The ninth idea did not exist yet.
 
 | Case | Respected | Open | Missed | Failures covered | Deliveries |
 |---|---|---|---|---|---|
@@ -38,7 +38,7 @@ Measured with `--alone`, before the conversation existed: one planning call, not
 
 The plan guesses one decision in ten, shows just over half as assumptions and is silent about a third. The questions it never raises are business rules: which leads matter, who approves a large discount, how much notice an order needs. Over all runs the judge also marked 23 vague criteria, 12 invented facts and 1 undelivered item.
 
-## Today: with questions (2026-12-13, Opus planner, Sonnet judge, Haiku owner, 3 runs per idea)
+## With questions (2026-12-13, Opus planner, Sonnet judge, Haiku owner, 3 runs per idea)
 
 | Case | Respected | Open | Missed | Failures covered | Questions | Rounds | Asked what was known |
 |---|---|---|---|---|---|---|---|
@@ -57,6 +57,18 @@ Respected 6/63 → 59/63, missed 21/63 → 4/63, failures covered 26/63 → 51/6
 Two things changed at once from the baseline: the questions and the planner model (Opus instead of Sonnet). The jump is their combined effect, not the conversation alone; the held-out ideas stay at 9/9 and 9/9, which argues the gain is not only the model. Attributing it means rerunning the conversation on Sonnet, and the baseline on Opus.
 
 The conversation is not free: 29 of 245 questions (12%) were answerable from the idea or the repository, so the owner would have been asked what they had already said. It also plans more deliveries than the baseline (the discount case, for example, grows from one line to six or seven).
+
+## Products that use AI (2026-12-14, Sonnet, Haiku owner, 3 runs per idea)
+
+Before and after asking for the quality of the answers and writing the evaluation into the criteria ([17-autonomous.md](17-autonomous.md)). Both columns have the conversation.
+
+| Case | Respected | Failures covered | Plans with a way to measure the AI |
+|---|---|---|---|
+| review reply drafts with AI | 1/9 → 9/9 | 4/9 → 8/9 | 0/3 → 3/3 |
+| support ticket classifier (held-out) | 8/9 → 8/9 | 8/9 → 9/9 | 0/3 → 3/3 |
+| small clear change | none hidden; still one delivery, no questions | | none, as it must |
+
+Questions stay about the same (58 → 59 over six conversations), but 12 instead of 3 asked what was already known. The first idea was written for this change, so its gain shows that the questions are asked, not how well they do on any idea; the held-out one shows that nothing got worse. What is not measured: whether a product built from such a plan ships a good evaluation.
 
 ## Limits
 
