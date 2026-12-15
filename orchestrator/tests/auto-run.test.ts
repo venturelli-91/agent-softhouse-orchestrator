@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseIdea } from "../src/auto/idea.ts";
-import { backlogMarkdown, Plan, planMarkdown, requestOf } from "../src/auto/kickoff.ts";
+import { BacklogLine, kickoffDocs, Plan, planMarkdown, requestOf } from "../src/auto/kickoff.ts";
+
+const backlogMarkdown = (p: Plan) => kickoffDocs({ text: "idea", repo: "", visibility: "private" }, p, "", "")["docs/backlog.md"];
 import { type Deps, conduct, type IdeaState, type Ticketed } from "../src/auto/run.ts";
 import type { Pause } from "../src/auto/policy.ts";
 import { Ticket, type T } from "../src/ticket.ts";
 
 const issue = { number: 7, title: "List", body: "", author: { login: "ana" }, labels: [], comments: [] };
 const line = (title: string) => ({ title, request: `do ${title}`, criteria: ["it works"] });
-const plan = Plan.parse({ name: "my-list", stack: "web" as const, stack_why: "It opens in a browser", problem: "ppp", users: "uuu", scope_in: ["a list"], scope_out: [], stories: [], decisions: [{ question: "Where?", decision: "Browser", why: "simple" }], backlog: [line("one"), line("two")] });
+const plan = Plan.parse({ name: "my-list", stack: "web" as const, stack_why: "It opens in a browser", problem: "ppp", users: "uuu", scope_in: ["a list"], scope_out: [], stories: [], decisions: [{ title: "Where it runs", context: "one user", decision: "Browser", why: "simple" }], backlog: [line("one"), line("two")] });
 const fresh = (): IdeaState => ({ slug: "ana/my-list", dir: "d", created: false, plan: structuredClone(plan), at: 0, held: "", seen: "", retried: [] });
 const none = { answer: "", note: "", noteAt: "", at: "" };
 const ans = (answer: string) => ({ ...none, answer, at: "t9" });
@@ -45,7 +47,7 @@ test("an idea without risk goes from plan to every delivery merged, and the issu
   const w = world({ "I7-1": [{ type: "approval" }], "I7-2": [{ type: "approval" }] });
   assert.equal(await conduct(issue, null, none, w.deps), "done");
   assert.deepEqual(w.calls.map((c) => c[0]), ["run", "approve", "run", "approve"]);
-  assert.match(w.said[0], /Where\? → \*\*Browser\*\*/);
+  assert.match(w.said[0], /Where it runs → \*\*Browser\*\*/);
   assert.equal(w.said.at(-1), "CLOSED");
 });
 
@@ -275,13 +277,13 @@ test("a plan the owner approved is not told twice, and each predicted failure be
   await conduct(issue, null, none, w.deps);
   assert.match(w.said[0], /Criei o repositório[\s\S]*entrega 1 de 2/);
   assert.doesNotMatch(w.said[0], /Decidi por você/);
-  const request = requestOf({ title: "One", request: "do", criteria: ["works"], failures: [{ when: "When the folder is empty", then: "it stops with a message" }] });
+  const request = requestOf(BacklogLine.parse({ title: "One", request: "do it", criteria: ["works"], failures: [{ when: "When the folder is empty", then: "it stops with a message" }] }));
   assert.match(request, /Done when:\n- works\n- When the folder is empty: it stops with a message/);
 });
 
 test("a delivery that uses AI carries its examples, its minimum and the command that measures it", () => {
   const ai = { good: "names the complaint", examples: ["a", "b", "c"].map((x) => ({ input: `review ${x}`, expected: `reply ${x}` })), examples_from: "invented", min_score: 90 };
-  const l = { title: "Drafts", request: "draft it", criteria: ["works"], failures: [] };
+  const l = BacklogLine.parse({ title: "Drafts", request: "draft it", criteria: ["works"] });
   const withAi = Plan.parse({ ...plan, backlog: [{ ...l, ai }] });
   for (const text of [requestOf(withAi.backlog[0]), backlogMarkdown(withAi)]) {
     for (const part of ["names the complaint", "review c", "exits with an error below 90%", "no test calls the real model", "without a model key"]) assert.ok(text.includes(part), part);
@@ -295,4 +297,11 @@ test("a delivery that uses AI carries its examples, its minimum and the command 
   assert.match(requestOf(withAi.backlog[0]), /`evals\/private\/`, which git ignores/);
   const plain = Plan.parse({ ...plan, backlog: [l] });
   assert.doesNotMatch(requestOf(plain.backlog[0]) + backlogMarkdown(plain) + planMarkdown(plain), /evals|AI answers/);
+});
+
+test("a delivery saved before goal, scope and dependencies existed still becomes a request", () => {
+  const old = { title: "Old", request: "saved before", criteria: ["works"] } as unknown as Parameters<typeof requestOf>[0];
+  assert.equal(requestOf(old), "Old\n\nsaved before\n\nDone when:\n- works");
+  const all = Plan.parse({ ...plan, backlog: [line("one"), { ...line("two"), goal: "the list sorts", depends_on: [1], scope_out: ["drag and drop"], risks: ["touches_schema"] }] }).backlog;
+  assert.match(requestOf(all[1], all), /Goal: the list sorts\n\nDepends on: 1\. one\n\nOut of scope:\n- drag and drop\n\nRisk flags: touches_schema/);
 });

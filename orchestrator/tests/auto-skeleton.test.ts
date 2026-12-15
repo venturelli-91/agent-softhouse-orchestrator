@@ -40,3 +40,55 @@ test("only the isolated user's dev may add a library", () => {
     else process.env.ORCH_AGENT_USER = before;
   }
 });
+
+const deep = Plan.parse({
+  ...plan,
+  requirements: [{ asked: "import the billing export", unclear: "which months", decision: "the last 12", why: "what the owner reviews" }],
+  decisions: [{ title: "Where the files are stored", context: "exports are large", decision: "Parquet on disk", why: "columnar and cheap",
+    alternatives: [{ option: "CSV", pros: "readable", cons: "slow to scan", why_not: "too slow at 10 GB" }], negative: ["needs a reader library"] }],
+  trade_offs: [{ choice: "one process", instead_of: "a job queue", why: "one user" }],
+  architecture: { components: [{ name: "Importer", responsibility: "reads the export" }, { name: "Store", responsibility: "keeps the files" }],
+    flow: [{ from: "Importer", to: "Store", what: 'writes "parquet"' }, { from: "Owner", to: "Importer", what: "runs it" }] },
+  backlog: [{ title: "One", request: "do it", criteria: ["works"], goal: "first import", value: "the owner sees costs", depends_on: [], scope_in: ["read"], scope_out: ["charts"], risks: ["touches_schema"] },
+    { title: "Two", request: "then this", criteria: ["works"], depends_on: [1] }],
+});
+const docsOf = (p: Plan) => Object.fromEntries(Object.entries(commonFiles({ text: "idea", repo: "", visibility: "private" }, p, KNOWN.python)).filter(([f]) => f.startsWith("docs/")));
+
+test("the kickoff writes each document in its own file, mapped, under 150 lines and with titles instead of codes", () => {
+  const docs = docsOf(deep);
+  for (const f of ["docs/product/spec.md", "docs/product/requirements-decisions.md", "docs/decisions/where-the-files-are-stored.md", "docs/trade-offs.md", "docs/architecture/overview.md", "docs/backlog.md", "docs/testing.md"]) {
+    assert.ok(docs[f], f);
+    assert.ok(docs["docs/README.md"].includes(`(${f.slice(5)})`), `map links ${f}`);
+  }
+  for (const [f, text] of Object.entries(docs)) {
+    assert.ok(text.trimEnd().split("\n").length <= 150, f);
+    assert.doesNotMatch(text, /^#+ .*\b[A-Z]{1,3}-?\d+\b/m, f);
+  }
+  const adr = docs["docs/decisions/where-the-files-are-stored.md"];
+  for (const part of ["# Where the files are stored", "exports are large", "Parquet on disk", "CSV", "too slow at 10 GB", "needs a reader library"]) assert.ok(adr.includes(part), part);
+  assert.match(docs["docs/product/requirements-decisions.md"], /import the billing export[\s\S]*the last 12[\s\S]*what the owner reviews/);
+  assert.match(docs["docs/trade-offs.md"], /one process[\s\S]*a job queue[\s\S]*one user/);
+  assert.match(docs["docs/backlog.md"], /first import[\s\S]*the owner sees costs[\s\S]*charts[\s\S]*touches_schema[\s\S]*## 2\. Two[\s\S]*Depends on: 1\. One/);
+  const cfg = RepoConfig.parse(JSON.parse(commonFiles({ text: "idea", repo: "", visibility: "private" }, deep, KNOWN.python)[".orchestrator.json"]));
+  for (const f of Object.keys(docs)) assert.ok(cfg.project_docs.includes(f), f);
+});
+
+test("the architecture flow is a Mermaid chart built by code, valid whatever the names say", () => {
+  const chart = docsOf(deep)["docs/architecture/overview.md"].match(/```mermaid\n([\s\S]*?)```/)?.[1] ?? "";
+  const lines = chart.trim().split("\n");
+  assert.equal(lines[0], "flowchart LR");
+  for (const l of lines.slice(1)) assert.match(l, /^ {2}(n\d+\["[^"]*"\]|n\d+ -->\|"[^"]*"\| n\d+)$/, l);
+  assert.ok(chart.includes("#quot;parquet#quot;"));
+  assert.ok(chart.includes('["Owner"]'), "a name only in the flow still gets a box");
+});
+
+test("a document past 150 lines is split into numbered parts, and the map lists every part", () => {
+  const many = Plan.parse({ ...deep, backlog: Array.from({ length: 8 }, (_, i) => ({ title: `Delivery ${i + 1}`, request: "r".repeat(20), criteria: Array.from({ length: 8 }, (_, j) => `criterion ${j} of ${i}`),
+    failures: Array.from({ length: 5 }, (_, j) => ({ when: `case ${j}`, then: "it stops" })), scope_in: ["aaa", "bbb", "ccc"], scope_out: ["ddd", "eee"] })) });
+  const docs = docsOf(many);
+  assert.ok(!docs["docs/backlog.md"]);
+  assert.ok(docs["docs/backlog-1.md"] && docs["docs/backlog-2.md"]);
+  assert.match(docs["docs/backlog-2.md"], /^# Backlog \(part 2 of \d\)/);
+  for (const [f, text] of Object.entries(docs)) assert.ok(text.trimEnd().split("\n").length <= 150, f);
+  assert.ok(docs["docs/README.md"].includes("(backlog-2.md)"));
+});

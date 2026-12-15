@@ -51,7 +51,7 @@ defaults.docs = (req) => (/^Translate the document/.test(req.context) ? { markdo
 const n = () => db().prs.length + 1;
 defaults.planner = (req) =>
   req.files.includes("demand-analyst")
-    ? { name: "shop", problem: "The button is unclear", users: "Buyers", scope_in: ["label"], scope_out: [], stories: [], decisions: [{ question: "Which label?", decision: "Submit order", why: "It names the action" }],
+    ? { name: "shop", problem: "The button is unclear", users: "Buyers", scope_in: ["label"], scope_out: [], stories: [], decisions: [{ title: "Which label", context: "The button is unclear", decision: "Submit order", why: "It names the action" }],
         backlog: [{ title: "First", request: "Change the label", criteria: ["button says Submit order"] }, { title: "Second", request: "Change it with a permission", criteria: ["button says Submit order"] }] }
     : defaults.triage!(req);
 // The second delivery touches permissions, so it must wait for the owner.
