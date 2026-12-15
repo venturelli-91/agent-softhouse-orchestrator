@@ -18,6 +18,8 @@ Within a few minutes it answers with what it understood and its questions. Then:
 
 Write `decide por mim` in the idea or in a comment to skip the questions and the approval: it decides, starts, and lists what it decided.
 
+If the product uses AI, put your real examples in `evals/private/` (git ignores it) and run the evaluation command in its README with your own key before you use it, and again after any change to the prompt or the model. Below the minimum agreed in the PRD it exits with an error and lists the examples that failed.
+
 ## Answer
 
 Comment on the issue when it says it is waiting:

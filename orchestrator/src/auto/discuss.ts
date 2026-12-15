@@ -117,6 +117,8 @@ export const askRound = async (t: Talk, cwd: string, isNew: boolean): Promise<Ro
         "- The decisions people forget to say are business rules. Look for the ones this request leaves open: what counts and what does not, who may do or see what, limits and who approves beyond them, timing and notice, " +
         "corrections and repeats of the same data, where the result goes and who uses it, who keeps the content up to date, and what must happen when something fails or is in doubt. " +
         "These come before details of the solution. One you do not ask about goes into `understood` as an assumption they can correct, also when the assumption is that there is no such rule.\n" +
+        "- When the product itself will ask an AI model for something, its quality is the CEO's decision: what makes an answer good or unacceptable, a few real examples with the answer they expect, and how many in ten must be good before they use it. " +
+        "Recommend a definition and a minimum, and offer to start with invented examples. Say that real ones stay in a file on their computer, outside the repository, and ask them to leave out names and contacts in the answer.\n" +
         "- When what to build is settled and there is more than one sensible way to build it, ask which: two or three ways in one question, what each gives and costs, and the one you recommend.\n" +
         "- Word each question so that `ok` accepts your recommendation. Never ask again what was answered.\n" +
         "- `ready` is true, with no questions, when nothing open would change what gets built. A small and clear change is ready at once.\n" +

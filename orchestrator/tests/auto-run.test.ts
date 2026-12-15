@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseIdea } from "../src/auto/idea.ts";
-import { Plan, requestOf } from "../src/auto/kickoff.ts";
+import { backlogMarkdown, Plan, planMarkdown, requestOf } from "../src/auto/kickoff.ts";
 import { type Deps, conduct, type IdeaState, type Ticketed } from "../src/auto/run.ts";
 import type { Pause } from "../src/auto/policy.ts";
 import { Ticket, type T } from "../src/ticket.ts";
@@ -206,4 +206,22 @@ test("a plan the owner approved is not told twice, and each predicted failure be
   assert.doesNotMatch(w.said[0], /Decidi por você/);
   const request = requestOf({ title: "One", request: "do", criteria: ["works"], failures: [{ when: "When the folder is empty", then: "it stops with a message" }] });
   assert.match(request, /Done when:\n- works\n- When the folder is empty: it stops with a message/);
+});
+
+test("a delivery that uses AI carries its examples, its minimum and the command that measures it", () => {
+  const ai = { good: "names the complaint", examples: ["a", "b", "c"].map((x) => ({ input: `review ${x}`, expected: `reply ${x}` })), examples_from: "invented", min_score: 90 };
+  const l = { title: "Drafts", request: "draft it", criteria: ["works"], failures: [] };
+  const withAi = Plan.parse({ ...plan, backlog: [{ ...l, ai }] });
+  for (const text of [requestOf(withAi.backlog[0]), backlogMarkdown(withAi)]) {
+    for (const part of ["names the complaint", "review c", "exits with an error below 90%", "no test calls the real model", "without a model key"]) assert.ok(text.includes(part), part);
+  }
+  assert.match(planMarkdown(withAi), /Minimum: 90% of the examples/);
+  const leaky = { ...ai, examples: [{ input: "maria@shop.com, (11) 98765-4321, CPF 123.456.789-09, order 2026-12-14", expected: "ok." }, ...ai.examples] };
+  for (const text of [requestOf({ ...l, ai: leaky }), backlogMarkdown({ ...withAi, backlog: [{ ...l, ai: leaky }] })]) {
+    assert.doesNotMatch(text, /maria|98765|789-09/);
+    assert.match(text, /2026-12-14/);
+  }
+  assert.match(requestOf(withAi.backlog[0]), /`evals\/private\/`, which git ignores/);
+  const plain = Plan.parse({ ...plan, backlog: [l] });
+  assert.doesNotMatch(requestOf(plain.backlog[0]) + backlogMarkdown(plain) + planMarkdown(plain), /evals|AI answers/);
 });
