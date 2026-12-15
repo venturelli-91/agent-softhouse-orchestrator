@@ -97,7 +97,7 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
   let cancel = false;
   // Comments arrive joined: each paragraph is routed on its own, so a setting does not take the rest of the message with it.
   const instruct = (text: string) => {
-    const parts = text.split(/\n\s*\n/).map((p) => p.trim()).filter((p) => p && !["approve", "abort"].includes(ownerAnswer(p, "approval")));
+    const parts = text.replace(/^CEO: (?=abort:)/i, "").split(/\n\s*\n/).map((p) => p.trim()).filter((p) => p && !["approve", "abort"].includes(ownerAnswer(p, "approval")));
     const orch = parts.filter((p) => ABOUT_ORCH.test(p) && !/^app:/i.test(p));
     if (orch.length) d.say(WHERE);
     const rest = parts.filter((p) => !orch.includes(p)).map((p) => p.replace(/^app:\s*/i, ""));
@@ -212,7 +212,7 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
         // The code is already merged: an instruction here cannot change it, so it becomes the next delivery and production still waits.
         if (cur.pending.type === "promote" && !["approve", "abort"].includes(a)) {
           instruct(a);
-          if (state.note) d.say(followUp(name));
+          if (state.note) d.say(`${followUp(name)}. A produção ainda espera o seu \`ok\` para **${name}**.`);
           d.save(state);
           return "waiting";
         }

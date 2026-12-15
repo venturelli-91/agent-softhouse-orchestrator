@@ -221,6 +221,9 @@ test("an instruction at a held promote becomes a follow-up and the promote keeps
   assert.deepEqual(answers(w.calls), []);
   assert.deepEqual(w.state().plan.backlog[1].criteria, ["Owner instruction: use blue"]);
   assert.equal(w.state().held, "promote");
+  assert.match(w.said.at(-1)!, /produção ainda espera o seu `ok`/);
+  await conduct(issue, w.state(), { ...ans("abort: keep the old layout"), at: "t10" }, w.deps);
+  assert.deepEqual(w.state().plan.backlog[2].criteria, ["Owner instruction: abort: keep the old layout"]);
 });
 
 test("a message that also mentions the token limit still sends the rest to the dev", async () => {
