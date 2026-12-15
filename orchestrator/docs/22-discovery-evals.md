@@ -68,7 +68,7 @@ Before and after asking for the quality of the answers and writing the evaluatio
 | support ticket classifier (held-out) | 8/9 → 8/9 | 8/9 → 9/9 | 0/3 → 3/3 |
 | small clear change | none hidden; still one delivery, no questions | | none, as it must |
 
-Questions stay about the same (58 → 59 over six conversations), but 12 instead of 3 asked what was already known. The first idea was written for this change, so its gain shows that the questions are asked, not how well they do on any idea; the held-out one shows that nothing got worse. What is not measured: whether a product built from such a plan ships a good evaluation.
+Questions stay about the same (58 → 59 over six conversations), but 12 instead of 3 asked what was already known. The first idea was written for this change, so its gain shows that the questions are asked, not how well they do on any idea; the held-out one shows that nothing got worse. After the text changed to keep real examples out of the repository, two more conversations on the first idea gave 4/6 respected and 6/6 failures covered; in both misses the simulated owner had not told the point. What is not measured: whether a product built from such a plan ships a good evaluation.
 
 ## Limits
 

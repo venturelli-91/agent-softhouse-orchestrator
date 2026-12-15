@@ -216,6 +216,12 @@ test("a delivery that uses AI carries its examples, its minimum and the command 
     for (const part of ["names the complaint", "review c", "exits with an error below 90%", "no test calls the real model", "without a model key"]) assert.ok(text.includes(part), part);
   }
   assert.match(planMarkdown(withAi), /Minimum: 90% of the examples/);
+  const leaky = { ...ai, examples: [{ input: "maria@shop.com, (11) 98765-4321, CPF 123.456.789-09, order 2026-12-14", expected: "ok." }, ...ai.examples] };
+  for (const text of [requestOf({ ...l, ai: leaky }), backlogMarkdown({ ...withAi, backlog: [{ ...l, ai: leaky }] })]) {
+    assert.doesNotMatch(text, /maria|98765|789-09/);
+    assert.match(text, /2026-12-14/);
+  }
+  assert.match(requestOf(withAi.backlog[0]), /`evals\/private\/`, which git ignores/);
   const plain = Plan.parse({ ...plan, backlog: [l] });
   assert.doesNotMatch(requestOf(plain.backlog[0]) + backlogMarkdown(plain) + planMarkdown(plain), /evals|AI answers/);
 });

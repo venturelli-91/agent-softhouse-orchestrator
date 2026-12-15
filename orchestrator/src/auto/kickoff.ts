@@ -8,8 +8,8 @@ import { STACK_GUIDE, STACKS } from "./stacks.ts";
 const line = z.string().min(3).max(1000);
 const AiQuality = z.object({
   good: line.describe("what makes an answer of the model good or bad, so that two people would judge it the same way"),
-  examples: z.array(z.object({ input: line, expected: line })).min(3).max(10).describe("the CEO's real examples when they gave them, without personal data; otherwise invented ones"),
-  examples_from: line.describe("who the examples came from, and what the CEO still has to provide"),
+  examples: z.array(z.object({ input: line, expected: line })).min(3).max(10).describe("they go into the repository: invented, or the CEO's rewritten so that nobody in them can be recognised; never their real text"),
+  examples_from: line.describe("invented or rewritten, and which real ones the CEO adds in their local file"),
   min_score: z.number().int().min(1).max(100).describe("percentage of the examples that must be good"),
 });
 export const Plan = z.object({
@@ -50,7 +50,7 @@ export async function kickoff(idea: Idea, cwd: string, isNew: boolean, talked = 
         : "The CEO will read this plan and approve or correct it.",
       "`backlog`: ordered lines, each a complete request one developer delivers in a small pull request, the most valuable first. At most 8; what does not fit goes to `scope_out`. " +
         "Plan nothing that needs a credential, a paid service or a hosting account: leave it in `scope_out` and say what the CEO has to provide.",
-      "`ai` of each line: fill it only when the product itself asks an AI model for something in that delivery. The delivery then carries its example set and a command that scores the real model, which the CEO runs with their own key; tests here use fake answers. Use the definition, the examples and the minimum the CEO gave.",
+      "`ai` of each line: fill it only when the product itself asks an AI model for something in that delivery. The delivery then carries its example set and a command that scores the real model, which the CEO runs with their own key; tests here use fake answers. Use the definition and the minimum the CEO gave. Their real examples stay out of the repository and of this plan.",
       "`failures` of each line: think of the person using it on a bad day (missing, repeated, late or malformed input; a service that is down; a stop in the middle; someone without permission) and keep the ones that fit this delivery. `then` is a behaviour a test can check. " +
         "Before you answer, check the plan: every item in scope has a delivery, every criterion can be checked by a test, and nothing contradicts the CEO.",
     ].filter((x) => !!x)),
@@ -65,15 +65,19 @@ const failuresOf = (l: Plan["backlog"][number]) => (l.failures ?? []).map((f) =>
 const aiCriteria = ({ ai }: Plan["backlog"][number]) =>
   ai
     ? [
-        "`evals/` holds the examples of this delivery as a data file the CEO can extend, with no personal data",
+        "`evals/` holds the examples of this delivery as a data file, all invented or rewritten, with no personal data",
+        "the CEO's real examples go in `evals/private/`, which git ignores: the command uses them too when they exist, and the README says how to add them",
         `one command, documented in the README, asks the real model for every example and shows the score and each example that failed; it exits with an error below ${ai.min_score}%`,
         `tests with fake answers prove that the command passes at ${ai.min_score}% and fails below it; no test calls the real model`,
         "without a model key the command says what is missing and shows no score",
       ]
     : [];
 const doneWhen = (l: Plan["backlog"][number]) => list([...l.criteria, ...failuresOf(l), ...aiCriteria(l)]);
+// This text is committed. The planner is told to keep real people out of it; e-mails and long numbers (phone, CPF, card) are also cut by code.
+const masked = (s: string) =>
+  s.replace(/[^\s"<>@]+@[^\s"<>@]+\.\w+/g, "[e-mail]").replace(/\+?\d[\d .()/-]{8,}\d/g, (n) => (n.replace(/\D/g, "").length >= 10 ? "[number]" : n));
 const aiMarkdown = ({ ai }: Plan["backlog"][number]) =>
-  ai ? `\n\nQuality of the AI answers:\n- Good answer: ${ai.good}\n- Minimum: ${ai.min_score}% of the examples\n- Examples: ${ai.examples_from}\n${ai.examples.map((e) => `  - "${e.input}" -> ${e.expected}`).join("\n")}` : "";
+  ai ? masked(`\n\nQuality of the AI answers:\n- Good answer: ${ai.good}\n- Minimum: ${ai.min_score}% of the examples\n- Examples: ${ai.examples_from}\n${ai.examples.map((e) => `  - "${e.input}" -> ${e.expected}`).join("\n")}`) : "";
 export const requestOf = (l: Plan["backlog"][number]) => `${l.title}\n\n${l.request}${aiMarkdown(l)}\n\nDone when:\n${doneWhen(l)}`;
 
 export const specMarkdown = (idea: Idea, p: Plan) =>
