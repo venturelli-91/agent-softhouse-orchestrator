@@ -62,7 +62,7 @@ Runs used as evidence, each named by what it asked:
 
 ## 5. Escalation handling is unforgiving
 
-From `src/ceo-node.ts`: on an escalation, the word `approve` is not an approval. Anything other than `abort`, `retry` (node errors on the same commit), a merge `retry` or an ambiguous-request clarification is passed to the dev as an instruction (`CEO instructed: <text>`) with revisions reset to 0.
+From `src/ceo-node.ts`: on an escalation, the word `approve` is not an approval. Anything other than `abort`, `retry` (node errors on the same commit), a merge `retry` or an ambiguous-request clarification is passed to the dev as an instruction (`CEO instructed: <text>`) with revisions reset to 0. The instruction, and the reason of a rejected approval, is also added to the ticket's criteria as `Owner instruction: <text>`, so the dev must link it to a test like any other criterion.
 
 - On the review run, `orch approve <id> approve` reran `dev` 3 more times with the instruction "approve": 371,941 to 692,277 tokens (US$0.50 to US$0.85) and the same escalation.
 - If the ticket has no `criteria`, any non-abort answer aborts the ticket.

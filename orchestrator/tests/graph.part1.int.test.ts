@@ -18,6 +18,8 @@ test("deploy only happens after CEO approval; rejection goes back to the dev", a
   const g = await start();
   assert.equal(paused(g.r)?.type, "approval");
   assert.notEqual(g.r.status, "simulated_deploy");
+  knobs.override.dev = (req) => (commit(req.cwd, "agent-dev"),
+    { summary: "ok", brief: BRIEF, criteria_tests: [{ criterion: "button says Submit order", test: "test/checkout.test.js::checkout button" }, { criterion: "Owner instruction: did not like it", test: "manual: a matter of taste" }] });
   const rej = await answer(g, "did not like it");
   assert.equal(paused(rej)?.type, "approval");
   assert.equal(rej.revisions, 1);
@@ -166,6 +168,25 @@ test("the CEO can abort at the discovery questions", async () => {
   const g = await start();
   assert.equal((await answer(g, "abort")).status, "aborted");
   assert.ok(!knobs.calls.includes("dev"));
+});
+
+test("an owner's instruction becomes a criterion the dev must prove, and one without a test holds the approval", async () => {
+  const g = await start();
+  assert.equal(paused(g.r)?.type, "approval");
+  let devCtx = "";
+  const asked = "Owner instruction: use blue";
+  knobs.override.dev = (req) => ((devCtx = req.context), commit(req.cwd, "agent-dev"),
+    { summary: "ok", brief: BRIEF, criteria_tests: [{ criterion: "button says Submit order", test: "test/checkout.test.js::checkout button" }, { criterion: asked, test: "manual: a color on screen" }] });
+  const r = await answer(g, "use blue");
+  assert.match(devCtx, /- Owner instruction: use blue/);
+  assert.deepEqual(paused(r)?.manual_criteria, [`${asked}: a color on screen`]);
+});
+
+test("an instruction given at the start survives the planner's own criteria", async () => {
+  knobs.override.triage = ambiguous;
+  const g = await start("T-1", new MemorySaver(), { criteria: ["Owner instruction: keep it short"] });
+  const s = await g.graph.getState(g.cfg);
+  assert.deepEqual(s.values.criteria, ["button says Submit order", "Owner instruction: keep it short"]);
 });
 
 test("a planner that still cannot close the criteria escalates and aborts", async () => {

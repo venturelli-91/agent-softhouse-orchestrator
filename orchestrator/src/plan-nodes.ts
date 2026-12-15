@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { SPECIALTIES, type Specialty } from "./specialties.ts";
-import { briefingMarkdown, cap, Criterion, DiscoveryOutput, FlagsSchema, isCritical, summary, type T } from "./ticket.ts";
+import { briefingMarkdown, cap, Criterion, DiscoveryOutput, FlagsSchema, isCritical, ownerCriteria, summary, type T } from "./ticket.ts";
 import { context, guarded, log } from "./graph-kit.ts";
 import { RISK_GUIDE } from "./risk-rules.ts";
 import { runAgent } from "./run-agent.ts";
@@ -44,7 +44,7 @@ export const triage = guarded("triage", async (t) => {
     tasks: tasksOf(split),
     task_done: 0,
     priority: t.incident ? ("P0" as const) : rest.priority,
-    criteria: clear ? rest.criteria : [],
+    criteria: [...(clear ? rest.criteria : []), ...ownerCriteria(t.criteria)],
     summary: cap(summary),
     status: clear ? "dev" : "ambiguous",
     history: log(t, "triage", clear ? "clear" : "ambiguous", usage),
@@ -98,6 +98,7 @@ export const planner = guarded("planner", async (t) => {
   if (!clear || !plan.criteria.length) return { status: "ambiguous", summary: cap(plan.summary), history: log(t, "planner", "ambiguous", usage) };
   return {
     ...plan,
+    criteria: [...plan.criteria, ...ownerCriteria(t.criteria)],
     briefing: t.briefing || plan.briefing,
     tasks: tasksOf(split),
     task_done: 0,

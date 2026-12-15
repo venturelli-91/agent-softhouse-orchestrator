@@ -31,6 +31,10 @@ export const Brief = z.object({ why: briefField, how: briefField, where: briefFi
 // `test` is `file::test name`, or `manual: <reason>` for a criterion that cannot be automated (listed in the CEO approval).
 // One cap for a criterion from triage/planner and the dev's verbatim copy of it, so a valid criterion can always be linked.
 export const Criterion = z.string().max(1000);
+// What the owner asked for is a criterion of its own: triage and the planner keep it, the dev proves it like any other.
+export const OWNER = "Owner instruction: ";
+export const asOwner = (text: string) => `${OWNER}${text.trim()}`.slice(0, 1000);
+export const ownerCriteria = (criteria: string[]) => criteria.filter((c) => c.startsWith(OWNER));
 // Dev (LLM) text that reaches the CEO payload and the QA prompt: capped like the brief.
 export const CriterionTest = z.object({ criterion: Criterion, test: z.string().max(600) });
 // Agent text lands in a PR body and in reviewer prompts: one paragraph per field, no headings, images or live @mentions.
