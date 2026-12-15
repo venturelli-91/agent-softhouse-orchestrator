@@ -70,7 +70,7 @@ test(`a new ${stack} project is built by the two users together and its checks p
   const plan = Plan.parse({ name: "my-list", stack, stack_why: "Go", problem: "People forget items", users: "Families", scope_in: ["Add items"], scope_out: [], stories: [], decisions: [], backlog: [{ title: "Add items", request: "Add an item", criteria: ["it shows up"] }] });
   await scaffold(dir, { text: "A list", repo: "", visibility: "private" }, plan, go);
   assert.equal(safeGit(dir, "status", "--porcelain"), "");
-  assert.match(safeGit(dir, "ls-files"), /docs\/spec\.md/);
+  assert.match(safeGit(dir, "ls-files"), /docs\/product\/spec\.md/);
   if (stack === "python") {
     // A delivery that adds a library: the agent user installs it and the verification rebuilds everything from the lockfile.
     const base = safeGit(dir, "rev-parse", "HEAD").trim();

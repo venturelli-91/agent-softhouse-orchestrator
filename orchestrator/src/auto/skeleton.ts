@@ -10,30 +10,24 @@ import { protectedPaths, safeGit, secretPaths } from "../guardrails.ts";
 import { isWindows } from "../platform.ts";
 import { runAgent } from "../run-agent.ts";
 import type { Idea } from "./idea.ts";
-import { backlogMarkdown, decisionsMarkdown, type Plan, specMarkdown } from "./kickoff.ts";
+import { kickoffDocs, type Plan } from "./kickoff.ts";
 import { wipe } from "./repo.ts";
 import { ciFor, KNOWN, type Stack, UV_VERSION } from "./stacks.ts";
 
-const DOCS = ["README.md", "docs/README.md", "docs/spec.md", "docs/decisions.md", "docs/backlog.md", "docs/architecture.md", "docs/testing.md"];
 // The owner studies the notes in their own language; everything else in the repository is in English.
 export const LESSONS_LANGUAGE = "pt-BR";
-const settings = (s: Stack) => ({ test: s.test, install: s.install, merge: "auto", publisher: "github", project_docs: DOCS, lessons: LESSONS_LANGUAGE });
+// ponytail: the docs node may edit only the files listed, at most 30, so a later delivery cannot add a doc; project_docs needs folder entries for that.
+const settings = (s: Stack, docs: string[]) => ({ test: s.test, install: s.install, merge: "auto", publisher: "github", project_docs: ["README.md", ...docs.sort((a, b) => +a.startsWith("docs/decisions/") - +b.startsWith("docs/decisions/"))].slice(0, 30), lessons: LESSONS_LANGUAGE });
 
 export function commonFiles(idea: Idea, p: Plan, s: Stack): Record<string, string> {
+  const docs = kickoffDocs(idea, p, s.about, s.testing);
   return {
     ".github/workflows/ci.yml": ciFor(s),
-    ".orchestrator.json": `${JSON.stringify(settings(s), null, 2)}\n`,
+    ".orchestrator.json": `${JSON.stringify(settings(s, Object.keys(docs)), null, 2)}\n`,
     "CLAUDE.md": `# ${p.name}\n\n- Read \`docs/README.md\` first; it maps every document.\n- Stack: ${s.about}\n` +
       "- Docs change in the same pull request as the code, at most 150 lines per file.\n- `lessons/` is written by the orchestrator: do not edit it.\n- Commits in English, one logical change each.\n",
     "README.md": `# ${p.name}\n\n${p.problem}\n\n## Run\n\n\`\`\`bash\n${s.run}\n\`\`\`\n\n## Check\n\n\`\`\`bash\n${s.test.join("\n")}\n\`\`\`\n\nDocumentation: [docs/README.md](docs/README.md).\n`,
-    "docs/README.md": "# Docs map\n\n| Doc | Content | Audience |\n|---|---|---|\n| [spec.md](spec.md) | Idea, users, scope, stories | everyone |\n| [decisions.md](decisions.md) | What was decided and why | everyone |\n" +
-      "| [backlog.md](backlog.md) | Ordered deliveries and their criteria | product |\n| [architecture.md](architecture.md) | Parts of the project and how they connect | engineering |\n| [testing.md](testing.md) | What is tested and how | engineering |\n" +
-      "| `lessons/*.txt` | Study notes on the critical techniques used, created with the first one | learning |\n",
-    "docs/spec.md": specMarkdown(idea, p),
-    "docs/decisions.md": decisionsMarkdown(p),
-    "docs/backlog.md": backlogMarkdown(p),
-    "docs/architecture.md": `# Architecture\n\n${s.about}\n\nNot deployed yet.\n`,
-    "docs/testing.md": `# Testing\n\n${s.testing}\n\nCI runs them on every pull request.\n`,
+    ...docs,
   };
 }
 

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { askRound, discuss, makePlan, type Talk } from "../src/auto/discuss.ts";
-import { backlogMarkdown, decisionsMarkdown, type Plan, specMarkdown } from "../src/auto/kickoff.ts";
+import { kickoffDocs, type Plan } from "../src/auto/kickoff.ts";
 import { NodeFailure, runAgent } from "../src/run-agent.ts";
 import { controls, type IdeaCase, ideaCases } from "./eval-discovery-cases.ts";
 import { judgePrompt, Marks, ownerPrompt, Reply, score } from "./eval-judge.ts";
@@ -102,7 +102,7 @@ async function work() {
     try {
       const idea = { text: c.text, repo: c.files ? "shop" : "", visibility: "private" as const };
       const { plan, told, ...spoken } = await talk(c, at);
-      const doc = [specMarkdown(idea, plan), decisionsMarkdown(plan), backlogMarkdown(plan)].join("\n\n");
+      const doc = Object.values(kickoffDocs(idea, plan, "", "")).join("\n\n");
       writeFileSync(`${at}.md`, doc);
       const r = await judge(c, doc, told);
       writeFileSync(`${at}.json`, JSON.stringify(r, null, 1));

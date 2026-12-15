@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { alone, conversation, discuss, MAX_ROUNDS, type Round, type Talk, type TalkDeps } from "../src/auto/discuss.ts";
-import { Plan } from "../src/auto/kickoff.ts";
+import { kickoffDocs, Plan, planMarkdown } from "../src/auto/kickoff.ts";
 
 const idea = { text: "Quero um aviso de lead novo", repo: "", visibility: "private" as const };
 const plan = Plan.parse({ name: "lead-alert", problem: "ppp", users: "uuu", scope_in: ["alert"], backlog: [{ title: "Alert", request: "do it", criteria: ["it works"] }] });
@@ -22,7 +22,7 @@ function world(rounds: Round[], over: Partial<TalkDeps> = {}) {
     plan: async (t, free) => (planned.push({ free, talk: conversation(t) }), plan),
     translate: async (m) => m, ...over,
   };
-  return { said, planned, asks: () => asks, talk: () => saved, step: (s = none) => discuss(idea, saved, s, deps) };
+  return { said, planned, deps, asks: () => asks, talk: () => saved, step: (s = none) => discuss(idea, saved, s, deps) };
 }
 
 test("answers open the next round, then the PRD waits for an ok, and only then there is something to build", async () => {
@@ -109,4 +109,16 @@ test("a plan limit in the middle keeps the answer unread for the next run", asyn
   assert.deepEqual(w.talk(), before);
   up = true;
   assert.equal((await w.step(says("ok"))).do, "wait");
+});
+
+test("a plan saved before decision records still builds, and its questions stay readable", async () => {
+  const old = { ...plan, decisions: [{ question: "Which channel?", decision: "E-mail", why: "the owner reads it" }] } as Record<string, unknown>;
+  for (const k of ["requirements", "trade_offs"]) delete old[k];
+  const saved = { talking: true, idea, log: [], rounds: 1, open: [], seen: "t0", plan: old } as unknown as Talk;
+  const built = await discuss(idea, saved, says("ok"), world([]).deps);
+  assert.equal(built.do, "build");
+  const p = (built as { plan: Plan }).plan;
+  assert.equal(p.decisions[0].title, "Which channel?");
+  assert.ok(Object.keys(kickoffDocs(idea, p, "", "")).includes("docs/decisions/which-channel.md"));
+  assert.match(planMarkdown(p), /Which channel\? \*\*E-mail\*\*/);
 });

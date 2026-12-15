@@ -3,7 +3,7 @@
 import { DONE } from "../ticket-store.ts";
 import { asOwner, OWNER, ownerCriteria, type T } from "../ticket.ts";
 import type { Issue, Said } from "./inbox.ts";
-import { type Plan, requestOf } from "./kickoff.ts";
+import { BacklogLine, type Plan, requestOf } from "./kickoff.ts";
 import { decide, LIMIT, ownerAnswer, type Pause } from "./policy.ts";
 
 export type IdeaState = {
@@ -45,7 +45,7 @@ function planned(s: IdeaState) {
     `${s.created ? "Criei o repositório" : "Vou trabalhar em"} https://github.com/${s.slug}`,
     s.created && s.plan.stack_why ? `**Tecnologia:** ${s.plan.stack_why}` : "",
     `**O que vou entregar, em ordem:**\n${backlog.map((l, i) => `${i + 1}. ${l.title}`).join("\n")}`,
-    decisions.length ? `**Decidi por você** (comente se quiser mudar):\n${bullets(decisions.map((d) => `${d.question} → **${d.decision}**. ${d.why}`))}` : "",
+    decisions.length ? `**Decidi por você** (comente se quiser mudar):\n${bullets(decisions.map((d) => `${d.title} → **${d.decision}**. ${d.why}`))}` : "",
     scope_out.length ? `**Ficou de fora:**\n${bullets(scope_out)}` : "",
   ].filter(Boolean).join("\n\n");
 }
@@ -110,7 +110,7 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
     const title = `${FOLLOW_UP}${cell(text).slice(0, 80)}`;
     let at = state.at + 1;
     while (state.plan.backlog[at]?.title.startsWith(FOLLOW_UP)) at++;
-    state.plan.backlog.splice(at, 0, { title, request: `The owner asked for this change on top of "${name}":\n\n${text}`, criteria: [asOwner(text)], failures: [] });
+    state.plan.backlog.splice(at, 0, BacklogLine.parse({ title, request: `The owner asked for this change on top of "${name}":\n\n${text}`, criteria: [asOwner(text)] }));
     d.save(state);
     return `**${name}** já tinha terminado, então o seu pedido virou a entrega ${at + 1}: **${title}**`;
   };
@@ -177,7 +177,7 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
       }
       d.sync(state);
       state.held = "";
-      const request = requestOf(line) + (state.note ? `\n\nNote from the CEO, which wins over the text above:\n${state.note}` : "");
+      const request = requestOf(line, state.plan.backlog) + (state.note ? `\n\nNote from the CEO, which wins over the text above:\n${state.note}` : "");
       const owned = [...ownerCriteria(line.criteria).map((c) => c.slice(OWNER.length)), ...(state.note ? [state.note] : [])];
       const r = d.orch("run", request, "--repo", state.dir, "--id", id, ...owned.flatMap((c) => ["--criteria", c]));
       cur = await d.load(id);

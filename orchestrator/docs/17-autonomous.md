@@ -7,7 +7,8 @@ You write an idea as an issue, from a phone. A GitHub Actions job asks what is m
 ```
 issue in the private inbox repo
   -> talk      up to 3 rounds of at most 5 questions, each with a recommended answer
-  -> kickoff   one planner call: PRD, decisions with their why, ordered backlog (at most 8), what can go wrong in each delivery
+  -> kickoff   one planner call: PRD, requirements and how each was settled, decision records with alternatives,
+               trade-offs, architecture, ordered backlog (at most 8) with goal, value, dependencies, scope and risks
   -> ok        the owner approves or corrects the PRD; nothing exists on GitHub before that
   -> repo      clone the existing one, or create a new one from the skeleton of its stack
   -> tickets   one at a time, each through the graph (dev, review, QA, CI, merge)
@@ -22,6 +23,7 @@ issue in the private inbox repo
 | `src/auto/idea.ts` | reads the issue form (idea, repository, visibility) |
 | `src/auto/discuss.ts` | the conversation: questions, PRD, approval. One step per run, saved in between |
 | `src/auto/kickoff.ts` | the planning call and the docs rendered from it |
+| `src/auto/docs-render.ts` | shape of every generated doc: split past 150 lines, Mermaid built from pairs, file names from titles |
 | `src/auto/repo.ts` | create, clone, "is it live?" |
 | `src/auto/stacks.ts`, `skeleton.ts` | what a new project can start from; its first commit |
 | `src/auto/run.ts` | conducts one idea; all I/O is injected, so it is tested with fakes |
@@ -48,6 +50,21 @@ Each project also gets study notes: [21-study-notes.md](21-study-notes.md).
 ## Language
 
 Pull requests (title and body), code and docs are in English even when the idea is not: one rule in `src/run-agent.ts` reaches every role, manual tickets included. Commits follow the repository's own history. The app's texts for its users keep the language of the app or the idea. Comments on the issue have a fixed Portuguese frame around what the agents wrote.
+
+## Docs of a new project
+
+The first commit carries the kickoff, rendered by code from the planner's answer, so titles, links and length hold whatever the model writes:
+
+| File | Content |
+|---|---|
+| `docs/README.md` | map of every file below |
+| `docs/product/spec.md` | the idea as written, problem, value, users, scope, stories |
+| `docs/product/requirements-decisions.md` | what was asked, what was open, how it was settled and why |
+| `docs/decisions/<title>.md` | one decision record per file: context, decision, alternatives and why each lost, consequences |
+| `docs/trade-offs.md`, `docs/architecture/overview.md` | what was given up for what; the parts and the main flow as a Mermaid chart |
+| `docs/backlog.md`, `docs/testing.md` | deliveries with goal, value, dependencies, scope, risk flags and criteria; how it is tested |
+
+A file past 150 lines becomes `<name>-1.md`, `<name>-2.md`, and the map lists each part. Titles say the subject; none is a code.
 
 ## The conversation
 

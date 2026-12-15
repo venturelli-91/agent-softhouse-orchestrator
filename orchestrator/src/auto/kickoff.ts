@@ -3,15 +3,40 @@ import { z } from "zod";
 import { context } from "../graph-kit.ts";
 import { runAgent } from "../run-agent.ts";
 import type { Idea } from "./idea.ts";
+import { FlagsSchema } from "../ticket.ts";
+import { mermaid, paged, slug } from "./docs-render.ts";
 import { STACK_GUIDE, STACKS } from "./stacks.ts";
 
 const line = z.string().min(3).max(1000);
+const short = z.string().min(3).max(200);
+const lines = (n: number) => z.array(line).max(n).default([]);
+// A decision record: its title is the question in plain words and becomes the file name, so it never carries a code.
+const Adr = z.object({
+  title: short.describe("the question decided, in plain words; it is the heading and the file name, so never a code such as D2 or ADR-1"),
+  context: line.describe("what forced the decision"),
+  decision: line,
+  why: line,
+  alternatives: z.array(z.object({ option: line, pros: line, cons: line, why_not: line })).max(4).default([]),
+  positive: lines(5),
+  negative: lines(5),
+  risks: lines(5),
+});
 const AiQuality = z.object({
   good: line.describe("what makes an answer of the model good or bad, so that two people would judge it the same way"),
   examples: z.array(z.object({ input: line, expected: line })).min(3).max(10).describe("they go into the repository: invented, or the CEO's rewritten so that nobody in them can be recognised; never their real text"),
   examples_from: line.describe("invented or rewritten, and which real ones the CEO adds in their local file"),
   min_score: z.number().int().min(1).max(100).describe("percentage of the examples that must be good"),
 });
+export const BacklogLine = z.object({
+    title: z.string().min(3).max(120), request: line, criteria: z.array(line).min(1).max(8),
+    goal: z.string().max(1000).default(""),
+    value: z.string().max(1000).default("").describe("what the owner gains when it ships"),
+    depends_on: z.array(z.number().int().min(1).max(8)).max(7).default([]).describe("numbers of the earlier lines it needs"),
+    scope_in: lines(8),
+    scope_out: lines(8),
+    risks: z.array(FlagsSchema.keyof()).max(10).default([]).describe("risk flags it really touches"),
+    failures: z.array(z.object({ when: line, then: line })).max(5).default([]).describe("what is most likely to go wrong for whoever uses this delivery, most likely first, and what must happen then"),
+    ai: AiQuality.optional().describe("only for a delivery whose result depends on the answer of an AI model") });
 export const Plan = z.object({
   name: z.string().regex(/^[a-z][a-z0-9-]{2,40}$/).describe("short kebab-case name for the repository"),
   stack: z.enum(STACKS).default("web").describe("base of a new project; ignored for an existing repository"),
@@ -24,12 +49,40 @@ export const Plan = z.object({
   constraints: z.array(line).max(10).default([]).describe("what every delivery must respect: rules, limits, technology, privacy"),
   stories: z.array(line).max(12).default([]),
   approaches: z.array(z.object({ name: line, advantage: line, cost: line, chosen: z.boolean() })).max(3).default([]).describe("the ways considered to build it; empty when only one makes sense"),
-  decisions: z.array(z.object({ question: line, decision: line, why: line })).max(12).default([]),
-  backlog: z.array(z.object({ title: z.string().min(3).max(120), request: line, criteria: z.array(line).min(1).max(8),
-    failures: z.array(z.object({ when: line, then: line })).max(5).default([]).describe("what is most likely to go wrong for whoever uses this delivery, most likely first, and what must happen then"),
-    ai: AiQuality.optional().describe("only for a delivery whose result depends on the answer of an AI model") })).min(1).max(8),
+  requirements: z.array(z.object({ asked: line.describe("quoted from the idea or the conversation"), unclear: line, decision: line, why: line })).max(12).default([])
+    .describe("each thing asked that was open to more than one reading, and how it was settled"),
+  decisions: z.array(Adr).max(12).default([]),
+  trade_offs: z.array(z.object({ choice: line, instead_of: line, why: line })).max(8).default([]),
+  architecture: z.object({
+    components: z.array(z.object({ name: short, responsibility: line })).min(1).max(12),
+    flow: z.array(z.object({ from: short, to: short, what: short })).max(20).default([]).describe("the main flow, as pairs between component names"),
+  }).optional(),
+  backlog: z.array(BacklogLine).min(1).max(8),
 });
 export type Plan = z.infer<typeof Plan>;
+
+// Every doc is rendered from these strings: a line break would break a list or a heading, and a title must not open with a code.
+// The request is a body of text, so it keeps its paragraphs; a cut that leaves a title too short for the schema is not made.
+// ponytail: only a leading code with a hyphen or a separator ("ADR-1", "A39:") is cut; "S3 bucket" is a name, so a bare "A39 login" stays.
+const CODE = /^(?:[A-Z]{1,3}-\d+|[A-Z]{1,3}\d+[:.)])[:.)]?\s*/;
+const tidy = (p: Plan): Plan =>
+  JSON.parse(JSON.stringify(p), (k, v) => {
+    if (typeof v !== "string" || k === "request") return v;
+    const flat = v.replace(/\s*[\r\n]+\s*/g, " ");
+    if (k !== "title" && k !== "option") return flat;
+    const cut = flat.replace(CODE, "");
+    return cut.length >= 3 ? cut : flat;
+  });
+
+// A plan saved before the decision records: its question becomes the title, and parsing fills every newer field.
+export const upgradePlan = (saved: Plan): Plan =>
+  tidy(Plan.parse({
+    ...saved,
+    decisions: saved.decisions.map((d) => {
+      const old = d as Partial<Plan["decisions"][number]> & { question?: string };
+      return old.title ? d : { ...old, title: (old.question ?? "Decision").slice(0, 200), context: old.why };
+    }),
+  }));
 
 // `talked`: the conversation with the owner. `alone`: they asked us to decide what is still open, and nobody reads the plan first.
 export async function kickoff(idea: Idea, cwd: string, isNew: boolean, talked = "", alone = true): Promise<Plan> {
@@ -51,18 +104,21 @@ export async function kickoff(idea: Idea, cwd: string, isNew: boolean, talked = 
       "`backlog`: ordered lines, each a complete request one developer delivers in a small pull request, the most valuable first. At most 8; what does not fit goes to `scope_out`. " +
         "Plan nothing that needs a credential, a paid service or a hosting account: leave it in `scope_out` and say what the CEO has to provide.",
       "`ai` of each line: fill it only when the product itself asks an AI model for something in that delivery. The delivery then carries its example set and a command that scores the real model, which the CEO runs with their own key; tests here use fake answers. Use the definition and the minimum the CEO gave. Their real examples stay out of the repository and of this plan.",
+      "`requirements`: each thing the CEO asked that could be read more than one way, quoted, and how you settled it. `decisions`: one record per real choice, with the alternatives you weighed and why each lost, and what it costs later. " +
+        "`trade_offs`: what was given up for what. `architecture`: the parts and the main flow between them, by the same names. Each backlog line also says its goal, the value for the CEO, the earlier lines it needs, its own scope in and out, and the risk flags it really touches.",
       "`failures` of each line: think of the person using it on a bad day (missing, repeated, late or malformed input; a service that is down; a stop in the middle; someone without permission) and keep the ones that fit this delivery. `then` is a behaviour a test can check. " +
         "Before you answer, check the plan: every item in scope has a delivery, every criterion can be checked by a test, and nothing contradicts the CEO.",
     ].filter((x) => !!x)),
   });
-  return output;
+  return tidy(output);
 }
 
 const list = (items: string[], empty = "None.") => (items.length ? items.map((i) => `- ${i}`).join("\n") : empty);
 
-const failuresOf = (l: Plan["backlog"][number]) => (l.failures ?? []).map((f) => `When ${f.when.replace(/^when /i, "")}: ${f.then}`);
+type Line = Plan["backlog"][number];
+const failuresOf = (l: Line) => (l.failures ?? []).map((f) => `When ${f.when.replace(/^when /i, "")}: ${f.then}`);
 // Written by code, so no plan with AI leaves without a way to measure it. No model key exists here: only the command is proved.
-const aiCriteria = ({ ai }: Plan["backlog"][number]) =>
+const aiCriteria = ({ ai }: Line) =>
   ai
     ? [
         "`evals/` holds the examples of this delivery as a data file, all invented or rewritten, with no personal data",
@@ -72,28 +128,107 @@ const aiCriteria = ({ ai }: Plan["backlog"][number]) =>
         "without a model key the command says what is missing and shows no score",
       ]
     : [];
-const doneWhen = (l: Plan["backlog"][number]) => list([...l.criteria, ...failuresOf(l), ...aiCriteria(l)]);
+const doneWhen = (l: Line) => list([...l.criteria, ...failuresOf(l), ...aiCriteria(l)]);
 // This text is committed. The planner is told to keep real people out of it; e-mails and long numbers (phone, CPF, card) are also cut by code.
 const masked = (s: string) =>
   s.replace(/[^\s"<>@]+@[^\s"<>@]+\.\w+/g, "[e-mail]").replace(/\+?\d[\d .()/-]{8,}\d/g, (n) => (n.replace(/\D/g, "").length >= 10 ? "[number]" : n));
-const aiMarkdown = ({ ai }: Plan["backlog"][number]) =>
+const aiMarkdown = ({ ai }: Line) =>
   ai ? masked(`\n\nQuality of the AI answers:\n- Good answer: ${ai.good}\n- Minimum: ${ai.min_score}% of the examples\n- Examples: ${ai.examples_from}\n${ai.examples.map((e) => `  - "${e.input}" -> ${e.expected}`).join("\n")}`) : "";
-export const requestOf = (l: Plan["backlog"][number]) => `${l.title}\n\n${l.request}${aiMarkdown(l)}\n\nDone when:\n${doneWhen(l)}`;
+// Lines saved before these fields existed have none of them.
+const framing = (l: Line, all: Line[]) =>
+  [
+    l.goal && `Goal: ${l.goal}`,
+    l.value && `Value: ${l.value}`,
+    l.depends_on?.length && `Depends on: ${l.depends_on.map((n) => `${n}. ${all[n - 1]?.title ?? "?"}`).join(", ")}`,
+    l.scope_in?.length && `In scope:\n${list(l.scope_in)}`,
+    l.scope_out?.length && `Out of scope:\n${list(l.scope_out)}`,
+    l.risks?.length && `Risk flags: ${l.risks.join(", ")}`,
+  ].filter(Boolean).join("\n\n");
+const framed = (l: Line, all: Line[]) => (framing(l, all) ? `\n\n${framing(l, all)}` : "");
+export const requestOf = (l: Line, all: Line[] = []) => `${l.title}\n\n${l.request}${framed(l, all)}${aiMarkdown(l)}\n\nDone when:\n${doneWhen(l)}`;
 
-export const specMarkdown = (idea: Idea, p: Plan) =>
-  `# Spec\n\n## Given: the idea, as written\n\n${idea.text.split("\n").map((l) => `> ${l}`).join("\n")}\n\n## Decided: problem\n\n${p.problem}\n\n## Value and how to see it\n\n${p.success || "Not stated."}\n\n## Users\n\n${p.users}\n\n` +
-  `## In scope\n\n${list(p.scope_in)}\n\n## Out of scope\n\n${list(p.scope_out)}\n\n## Constraints\n\n${list(p.constraints ?? [])}\n\n## User stories\n\n${list(p.stories)}\n`;
+const specSections = (idea: Idea, p: Plan) => [
+  `## Given: the idea, as written\n\n${idea.text.split("\n").map((l) => `> ${l}`).join("\n")}`,
+  `## Decided: problem\n\n${p.problem}`,
+  `## Value and how to see it\n\n${p.success || "Not stated."}`,
+  `## Users\n\n${p.users}`,
+  `## In scope\n\n${list(p.scope_in)}`,
+  `## Out of scope\n\n${list(p.scope_out)}`,
+  `## Constraints\n\n${list(p.constraints)}`,
+  `## User stories\n\n${list(p.stories)}`,
+];
 
-const approachesOf = (p: Plan) => (p.approaches ?? []).map((a) => `- **${a.name}**${a.chosen ? " (chosen)" : ""}. For: ${a.advantage} Against: ${a.cost}`).join("\n");
+const approachesOf = (p: Plan) => p.approaches.map((a) => `- **${a.name}**${a.chosen ? " (chosen)" : ""}. For: ${a.advantage} Against: ${a.cost}`).join("\n");
 
-export const decisionsMarkdown = (p: Plan) =>
-  `# Decisions\n\nMade by the orchestrator. The owner confirms or overturns them.\n\n` +
-  (p.approaches?.length ? `## Ways considered\n\n${approachesOf(p)}\n\n` : "") +
-  (p.stack_why ? `## Technology\n\n${p.stack_why}\n\n` : "") +
-  (p.decisions.map((d, i) => `## ${i + 1}. ${d.question}\n\n- **Decision:** ${d.decision}\n- **Why:** ${d.why}\n`).join("\n") || "None.\n");
+// Each record gets its own file, named after its title; a repeated title gets a number so none overwrites another.
+const adrFiles = (p: Plan) => {
+  const used = new Set<string>();
+  return p.decisions.map((d) => {
+    let name = slug(d.title);
+    for (let n = 2; used.has(name); n++) name = `${slug(d.title)}-${n}`;
+    used.add(name);
+    return { d, file: `decisions/${name}.md` };
+  });
+};
 
-export const backlogMarkdown = (p: Plan) =>
-  `# Backlog\n\nIn order, one pull request each.\n\n${p.backlog.map((l, i) => `## ${i + 1}. ${l.title}\n\n${l.request}${aiMarkdown(l)}\n\nDone when:\n\n${doneWhen(l)}\n`).join("\n")}`;
+const adrSections = (d: Plan["decisions"][number]) => [
+  "Made by the orchestrator. The owner confirms or overturns it.",
+  `## Context\n\n${d.context}`,
+  `## Decision\n\n${d.decision}\n\n**Why:** ${d.why}`,
+  `## Alternatives\n\n${d.alternatives.map((a) => `### ${a.option}\n\n- For: ${a.pros}\n- Against: ${a.cons}\n- Not chosen because: ${a.why_not}`).join("\n\n") || "None weighed."}`,
+  `## Consequences\n\n**Positive**\n\n${list(d.positive)}\n\n**Negative**\n\n${list(d.negative)}\n\n**Risks**\n\n${list(d.risks)}`,
+];
+
+const requirementSections = (p: Plan) => [
+  "What was asked, what was open, and how it was settled. The owner confirms or overturns each one.",
+  `## Requirements\n\n${p.requirements.map((r) => `- **Asked:** ${r.asked}\n  - **Unclear:** ${r.unclear}\n  - **Decided:** ${r.decision}\n  - **Why:** ${r.why}`).join("\n") || "Nothing was open."}`,
+  p.stack_why && `## Technology\n\n${p.stack_why}`,
+  p.approaches.length && `## Ways considered\n\n${approachesOf(p)}`,
+  `## Decision records\n\n${list(adrFiles(p).map(({ d, file }) => `[${d.title}](../${file})`))}`,
+].filter((x): x is string => !!x);
+
+const architectureSections = (p: Plan, about: string) => {
+  const a = p.architecture;
+  return [
+    about,
+    a && `## Components\n\n${list(a.components.map((c) => `**${c.name}**: ${c.responsibility}`))}`,
+    a?.flow.length && `## Main flow\n\n\`\`\`mermaid\n${mermaid(a.components.map((c) => c.name), a.flow)}\n\`\`\``,
+    "Not deployed yet.",
+  ].filter((x): x is string => !!x);
+};
+
+const backlogSections = (p: Plan) => [
+  "In order, one pull request each.",
+  ...p.backlog.map((l, i) => `## ${i + 1}. ${l.title}\n\n${l.request}${framed(l, p.backlog)}${aiMarkdown(l)}\n\nDone when:\n\n${doneWhen(l)}`),
+];
+
+const MAP: Record<string, string> = {
+  "product/spec.md": "Idea, users, scope, stories",
+  "product/requirements-decisions.md": "What was asked, what was open and how it was settled",
+  "trade-offs.md": "What was given up, and for what",
+  "architecture/overview.md": "Parts of the project and how they connect",
+  "backlog.md": "Ordered deliveries and their criteria",
+  "testing.md": "What is tested and how",
+};
+
+// Every kickoff document, keyed by its path in the repository, with `docs/README.md` mapping each file that exists.
+export function kickoffDocs(idea: Idea, p: Plan, about: string, testing: string): Record<string, string> {
+  const docs: Record<string, string> = {
+    ...paged("product/spec.md", "Product spec", specSections(idea, p)),
+    ...paged("product/requirements-decisions.md", "Requirements and decisions", requirementSections(p)),
+    ...Object.assign({}, ...adrFiles(p).map(({ d, file }) => paged(file, d.title, adrSections(d)))),
+    ...paged("trade-offs.md", "Trade-offs", [p.trade_offs.length ? list(p.trade_offs.map((t) => `**${t.choice}**, instead of ${t.instead_of}: ${t.why}`)) : "None recorded."]),
+    ...paged("architecture/overview.md", "Architecture", architectureSections(p, about)),
+    ...paged("backlog.md", "Backlog", backlogSections(p)),
+    ...paged("testing.md", "Testing", [testing, "CI runs them on every pull request."]),
+  };
+  const about_ = (f: string) => MAP[f.replace(/-\d+\.md$/, ".md")] ?? `Decision: ${docs[f].split("\n")[0].slice(2)}`;
+  const rows = Object.keys(docs).map((f) => `| [${f}](${f}) | ${about_(f)} |`);
+  const map = paged("README.md", "Docs map", [
+    `| Doc | Content |\n|---|---|\n${rows.join("\n")}\n| \`lessons/*.txt\` | Study notes on the critical techniques used, created with the first one |`,
+  ]);
+  return Object.fromEntries(Object.entries({ ...map, ...docs }).map(([f, text]) => [`docs/${f}`, text]));
+}
 
 // The PRD as the owner reads it on the issue.
 export const planMarkdown = (p: Plan) =>
@@ -107,6 +242,9 @@ export const planMarkdown = (p: Plan) =>
     `## Out of scope\n\n${list(p.scope_out)}`,
     p.constraints?.length && `## Rules and limits\n\n${list(p.constraints)}`,
     p.approaches?.length && `## Ways considered\n\n${approachesOf(p)}`,
-    p.decisions.length && `## Decided for you, please check\n\n${p.decisions.map((d) => `- ${d.question} **${d.decision}** ${d.why}`).join("\n")}`,
-    `## Deliveries, in order\n\n${p.backlog.map((l, i) => `### ${i + 1}. ${l.title}\n\nDone when:\n${list(l.criteria)}${l.failures?.length ? `\n\nWhat can go wrong, and what will happen:\n${list(failuresOf(l))}` : ""}${aiMarkdown(l)}`).join("\n\n")}`,
+    p.requirements?.length && `## What was open, and how I read it\n\n${list(p.requirements.map((r) => `"${r.asked}": ${r.decision}. ${r.why}`))}`,
+    p.decisions.length && `## Decided for you, please check\n\n${p.decisions.map((d) => `- ${d.title} **${d.decision}** ${d.why}${d.alternatives?.length ? ` Not: ${d.alternatives.map((a) => `${a.option} (${a.why_not})`).join("; ")}.` : ""}`).join("\n")}`,
+    p.trade_offs?.length && `## Trade-offs\n\n${list(p.trade_offs.map((t) => `${t.choice}, instead of ${t.instead_of}: ${t.why}`))}`,
+    p.architecture && `## Parts\n\n${list(p.architecture.components.map((c) => `**${c.name}**: ${c.responsibility}`))}`,
+    `## Deliveries, in order\n\n${p.backlog.map((l, i) => `### ${i + 1}. ${l.title}${framed(l, p.backlog)}\n\nDone when:\n${list(l.criteria)}${l.failures?.length ? `\n\nWhat can go wrong, and what will happen:\n${list(failuresOf(l))}` : ""}${aiMarkdown(l)}`).join("\n\n")}`,
   ].filter(Boolean).join("\n\n");
