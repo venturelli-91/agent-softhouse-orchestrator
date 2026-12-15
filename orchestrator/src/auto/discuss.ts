@@ -4,7 +4,7 @@ import { z } from "zod";
 import { runAgent } from "../run-agent.ts";
 import type { Idea } from "./idea.ts";
 import type { Said } from "./inbox.ts";
-import { type Plan, kickoff, planMarkdown } from "./kickoff.ts";
+import { type Plan, kickoff, planMarkdown, upgradePlan } from "./kickoff.ts";
 import { ownerAnswer } from "./policy.ts";
 
 export const MAX_ROUNDS = 3;
@@ -54,6 +54,7 @@ const planComment = (body: string) =>
 
 export async function discuss(idea: Idea, known: Talk | null, said: Said, d: TalkDeps): Promise<Talked> {
   const t: Talk = known ? structuredClone(known) : { talking: true, idea, log: [], rounds: 0, open: [], seen: said.at };
+  if (t.plan) t.plan = upgradePlan(t.plan);
   let free = alone(t.idea.text);
   if (known) {
     // `note` was written before our last comment: it adds to the conversation and never counts as the answer to it.
