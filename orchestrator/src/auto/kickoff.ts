@@ -68,7 +68,7 @@ const tidy = (p: Plan): Plan =>
   JSON.parse(JSON.stringify(p), (k, v) => {
     if (typeof v !== "string") return v;
     const flat = v.replace(/\s*[\r\n]+\s*/g, " ");
-    return k === "title" ? flat.replace(CODE, "") || flat : flat;
+    return k === "title" || k === "option" ? flat.replace(CODE, "") || flat : flat;
   });
 
 // A plan saved before the decision records: its question becomes the title, and parsing fills every newer field.

@@ -96,12 +96,12 @@ test("a document past 150 lines is split into numbered parts, and the map lists 
 test("what the model writes cannot split a decision record, lose a doc from the editable list, or open a title with a code", async () => {
   const { upgradePlan } = await import("../src/auto/kickoff.ts");
   const long = Array.from({ length: 160 }, (_, i) => `- item ${i}`).join("\n").slice(0, 999);
-  const adr = (title: string) => ({ title, context: long, decision: "Parquet", why: "cheap" });
+  const adr = (title: string) => ({ title, context: long, decision: "Parquet", why: "cheap", alternatives: [{ option: "D2: SQLite", pros: "one file", cons: "one writer", why_not: "concurrency" }] });
   const p = upgradePlan(Plan.parse({ ...deep, decisions: [adr("ADR-1: Storage"), adr("Storage"), ...Array.from({ length: 10 }, (_, i) => adr(`Choice ${i + 1}`))],
     architecture: { components: [{ name: "Api\nX", responsibility: "serves" }], flow: [] } }));
   const docs = docsOf(p);
   assert.deepEqual(Object.keys(docs).filter((f) => f.startsWith("docs/decisions/storage")), ["docs/decisions/storage.md", "docs/decisions/storage-2.md"]);
-  assert.match(docs["docs/decisions/storage.md"], /^# Storage\n/);
+  assert.match(docs["docs/decisions/storage.md"], /^# Storage\n[\s\S]*### SQLite\n/);
   for (const [f, text] of Object.entries(docs)) assert.ok(text.trimEnd().split("\n").length <= 150, f);
   assert.match(docs["docs/architecture/overview.md"], /- \*\*Api X\*\*: serves/);
   const cfg = RepoConfig.parse(JSON.parse(commonFiles({ text: "idea", repo: "", visibility: "private" }, p, KNOWN.python)[".orchestrator.json"]));
