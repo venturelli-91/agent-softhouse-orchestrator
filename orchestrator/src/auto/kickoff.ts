@@ -62,13 +62,16 @@ export const Plan = z.object({
 export type Plan = z.infer<typeof Plan>;
 
 // Every doc is rendered from these strings: a line break would break a list or a heading, and a title must not open with a code.
+// The request is a body of text, so it keeps its paragraphs; a cut that leaves a title too short for the schema is not made.
 // ponytail: only a leading code with a hyphen or a separator ("ADR-1", "A39:") is cut; "S3 bucket" is a name, so a bare "A39 login" stays.
 const CODE = /^(?:[A-Z]{1,3}-\d+|[A-Z]{1,3}\d+[:.)])[:.)]?\s*/;
 const tidy = (p: Plan): Plan =>
   JSON.parse(JSON.stringify(p), (k, v) => {
-    if (typeof v !== "string") return v;
+    if (typeof v !== "string" || k === "request") return v;
     const flat = v.replace(/\s*[\r\n]+\s*/g, " ");
-    return k === "title" || k === "option" ? flat.replace(CODE, "") || flat : flat;
+    if (k !== "title" && k !== "option") return flat;
+    const cut = flat.replace(CODE, "");
+    return cut.length >= 3 ? cut : flat;
   });
 
 // A plan saved before the decision records: its question becomes the title, and parsing fills every newer field.

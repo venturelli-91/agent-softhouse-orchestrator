@@ -108,3 +108,12 @@ test("what the model writes cannot split a decision record, lose a doc from the 
   for (const f of ["docs/backlog.md", "docs/testing.md", "docs/product/spec.md", "docs/README.md"]) assert.ok(cfg.project_docs.includes(f), f);
   assert.equal(upgradePlan(Plan.parse({ ...deep, backlog: [{ title: "S3 bucket upload", request: "do it", criteria: ["works"] }] })).backlog[0].title, "S3 bucket upload");
 });
+
+test("a title the code cut stays valid when the plan is read again, and a request keeps its paragraphs", async () => {
+  const { upgradePlan } = await import("../src/auto/kickoff.ts");
+  const once = upgradePlan(Plan.parse({ ...deep, backlog: [{ title: "D2: UI", request: "first part\n\n- one\n- two", criteria: ["works\nwell"] }] }));
+  const twice = upgradePlan(once);
+  assert.equal(twice.backlog[0].title, "D2: UI");
+  assert.equal(twice.backlog[0].request, "first part\n\n- one\n- two");
+  assert.equal(twice.backlog[0].criteria[0], "works well");
+});
