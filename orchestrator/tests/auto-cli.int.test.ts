@@ -57,9 +57,12 @@ test("an issue becomes merged PRs, a risky one waits for the owner, and their ok
     // On the cloud runner each run is another machine: carry the state over as the workflow does.
     if (process.env.ORCH_AGENT_USER) {
       const state = (mode: string) => execFileSync("bash", ["templates/inbox/state.sh", mode, env.ORCH_HOME, env.ORCH_WORK, join(dir, "store")], { cwd: ROOT, stdio: "pipe" });
+      const runnable = () => execFileSync("sudo", ["find", env.ORCH_WORK, "-type", "f", "-perm", "/111", "-not", "-path", "*/.git/*"], { encoding: "utf8" }).split("\n").sort();
+      const before = runnable();
       state("save");
       execFileSync("sudo", ["rm", "-rf", env.ORCH_HOME, env.ORCH_WORK]);
       state("restore");
+      assert.deepEqual(runnable(), before, "restoring must not make files executable");
     }
 
     const quiet = auto();
