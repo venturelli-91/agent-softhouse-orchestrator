@@ -1,7 +1,7 @@
 // Conducts one idea: plan once, then each backlog line through the graph, answering its pauses by policy.
 // Everything that touches the world comes in as `Deps`, so the whole flow is tested without a model or GitHub.
 import { DONE } from "../ticket-store.ts";
-import type { T } from "../ticket.ts";
+import { OWNER, ownerCriteria, type T } from "../ticket.ts";
 import type { Issue, Said } from "./inbox.ts";
 import { type Plan, requestOf } from "./kickoff.ts";
 import { decide, LIMIT, ownerAnswer, type Pause } from "./policy.ts";
@@ -14,7 +14,7 @@ export type IdeaState = {
   at: number; // backlog line in progress
   held: string; // what waits for the owner: a pause type, or start, error, loop, merge, incident; "" when nothing
   seen: string; // date of the last owner comment already used
-  note?: string; // what the owner wrote while nothing waited for them; goes into the next delivery
+  note?: string; // what the owner asked that no ticket has received yet; the ticket under way takes it at its next step
   approved?: boolean; // the owner already read this plan and said ok
   retried: string[]; // `<ticket>:<node>` that already got the one retry
 };
@@ -50,6 +50,25 @@ function planned(s: IdeaState) {
   ].filter(Boolean).join("\n\n");
 }
 
+// Settings of the orchestrator, not of the app: the dev cannot change them, so they are answered here. `app:` forces the dev.
+const ABOUT_ORCH = /\b(TOKEN_CAP_DAILY|TOKEN_BUDGET_TICKET|AUTO_MINUTES)\b|limite (diário |di[aá]rio )?de tokens|or[cç]amento de tokens|tokens? (cap|budget)\b/i;
+const WHERE = "Isso é configuração do orquestrador, não do app, então não mandei ao dev. Mude no workflow do `orch-inbox`, em `env:` do passo **Work**: " +
+  "`TOKEN_BUDGET_TICKET` (tokens por entrega), `TOKEN_CAP_DAILY` (tokens em 24 h) ou `AUTO_MINUTES` (minutos por execução). " +
+  "Veja `orchestrator/docs/18-autonomous-setup.md`. Se era um pedido para o app, escreva de novo começando com `app:`.";
+const cell = (s: string) => s.replace(/\s+/g, " ").replace(/\|/g, "\\|").trim();
+
+// Each instruction of the owner next to the commit and the tests that prove it.
+function obeyed(t: T) {
+  const asked = ownerCriteria(t.criteria);
+  if (!asked.length) return "";
+  const commit = t.evidence.find((e) => e.startsWith("commit:"))?.slice(7) ?? "";
+  const rows = asked.map((c) => {
+    const tests = t.criteria_tests.filter((l) => l.criterion.trim() === c.trim()).map((l) => cell(l.test));
+    return `| ${cell(c.slice(OWNER.length))} | ${commit} | ${tests.join("<br>") || "sem prova"} |`;
+  });
+  return `| Você pediu | Commit | Teste que prova |\n|---|---|---|\n${rows.join("\n")}`;
+}
+
 const HOW = "Responda `ok` para seguir, `cancelar` para desistir desta entrega, ou escreva o que mudar.";
 
 export async function conduct(issue: Issue, known: IdeaState | null, said: Said, d: Deps): Promise<Outcome> {
@@ -74,8 +93,20 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
     d.say(text);
   };
   let reply = known ? said.answer : "";
-  const addNote = (text: string) => {
-    if (text && ownerAnswer(text, "approval") !== "approve") state.note = [state.note, text].filter(Boolean).join("\n\n");
+  let cancel = false;
+  const instruct = (text: string) => {
+    if (!text || ownerAnswer(text, "approval") === "approve") return;
+    if (ABOUT_ORCH.test(text) && !/^app:/i.test(text)) return d.say(WHERE);
+    state.note = [state.note, text.replace(/^app:\s*/i, "")].filter(Boolean).join("\n\n");
+  };
+  // A delivery that already ended cannot take the instruction: it becomes the delivery right after it.
+  const followUp = (name: string) => {
+    const text = state.note ?? "";
+    state.note = "";
+    const title = `Ajuste pedido: ${cell(text).slice(0, 80)}`;
+    state.plan.backlog.splice(state.at + 1, 0, { title, request: `The owner asked for this change on top of "${name}":\n\n${text}`, criteria: [text.slice(0, 1000)], failures: [] });
+    d.save(state);
+    return `**${name}** já tinha terminado, então o seu pedido virou a entrega ${state.at + 2}: **${title}**`;
   };
   // Uses the reply up: from the next save on it is not read again.
   const take = (type: string) => {
@@ -85,15 +116,15 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
     return a;
   };
   if (known && said.note) {
-    addNote(said.note);
+    instruct(said.note);
     state.seen = said.noteAt;
     d.save(state);
   }
   if (reply && !state.held) {
-    addNote(reply);
-    take("approval");
+    const a = take("approval");
+    if (a === "abort") cancel = true;
+    else instruct(a);
     d.save(state);
-    d.say("Anotado. Vale a partir da próxima entrega que eu começar.");
   }
 
   while (state.at < state.plan.backlog.length) {
@@ -102,7 +133,6 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
     const id = `I${issue.number}-${state.at + 1}`;
     let cur = await d.load(id);
     const resumed = !!cur;
-    let cancel = false;
 
     if (state.held === "merge") {
       if (cur && d.prMerged(cur.ticket)) {
@@ -115,13 +145,14 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
         next(a === "approve" ? `Entrega **${name}** concluída.` : `Deixei **${name}** de lado, como você pediu. O PR continua aberto.`);
         continue;
       }
-      addNote(a);
-      return wait("merge", `Anotado para a próxima entrega. **${name}** ainda espera o seu merge: ${cur ? prOf(cur.ticket) : ""}`);
+      instruct(a);
+      return wait("merge", `${state.note ? `${followUp(name)}, que começa depois do merge. ` : ""}**${name}** ainda espera o seu merge: ${cur ? prOf(cur.ticket) : ""}`);
     }
     if (state.held === "incident") {
       if (!reply) return "waiting";
       const a = take("approval");
-      if (a !== "abort") addNote(a);
+      if (a !== "abort") instruct(a);
+      if (state.note) d.say(followUp(name));
       next(`Seguindo depois de **${name}**.`);
       continue;
     }
@@ -130,16 +161,18 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
       if (d.late()) return "later";
       if (state.held) {
         const a = take("approval");
-        if (a === "abort") {
-          next(`Pulei **${name}**, como você pediu.`);
-          continue;
-        }
-        addNote(a);
+        if (a === "abort") cancel = true;
+        else instruct(a);
+      }
+      if (cancel) {
+        cancel = false;
+        next(`Pulei **${name}**, como você pediu.`);
+        continue;
       }
       d.sync(state);
       state.held = "";
       const request = requestOf(line) + (state.note ? `\n\nNote from the CEO, which wins over the text above:\n${state.note}` : "");
-      const r = d.orch("run", request, "--repo", state.dir, "--id", id);
+      const r = d.orch("run", request, "--repo", state.dir, "--id", id, ...(state.note ? ["--criteria", state.note] : []));
       cur = await d.load(id);
       if (!cur) {
         if (/daily token cap/.test(r.out)) return "later";
@@ -156,10 +189,11 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
         if (!reply) return "waiting";
         const a = take("approval");
         cancel = a === "abort";
-        if (!cancel) addNote(a);
+        if (!cancel) instruct(a);
         state.held = "";
       }
       let args: string[];
+      let gave = "";
       if (!cur.pending) args = ["continue", id];
       else if (cancel) {
         args = ["approve", id, "abort"];
@@ -169,6 +203,10 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
         if (!reply && !merged) return "waiting";
         args = ["approve", id, merged ? "approve" : take(cur.pending.type)];
         state.held = "";
+      } else if (state.note && cur.ticket.criteria.length && cur.pending.type !== "promote") {
+        // Before any default: the owner's instruction goes to this ticket now, and the ceo node makes it a criterion.
+        gave = state.note;
+        args = ["approve", id, ownerAnswer(gave, cur.pending.type)];
       } else {
         const key = `${id}:${cur.ticket.failed_node}`;
         const risks = d.risks(cur.ticket);
@@ -194,11 +232,18 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
         if (/daily token cap/.test(r.out)) return "later";
         return wait(after.pending?.type ?? "error", `**${name}** parou com um erro:\n\n\`\`\`\n${r.out.trim().slice(-800)}\n\`\`\`\n\n${HOW}`);
       }
+      if (gave) {
+        state.note = "";
+        d.save(state);
+        d.say(`Mandei o seu pedido agora para **${name}**, como critério obrigatório com teste: ${cell(gave)}`);
+      }
       cur = after;
     }
 
+    if (state.note) d.say(followUp(name));
     const t = cur.ticket;
     const pr = prOf(t);
+    const proof = obeyed(t);
     const incident = /orch rollback ([\w.-]+)/.exec(t.summary)?.[1];
     if (incident) {
       const r = d.orch("rollback", incident);
@@ -209,8 +254,8 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
     if (t.status === "aborted") next(`**${name}** foi cancelada.`);
     else if (t.status === "closed") next(`**${name}** não precisou de mudança. ${t.explanation}`);
     else if (t.merge === "pr" && pr)
-      return wait("merge", `**${name}** está pronta e revisada: ${pr}\n\nEste repositório está configurado para o merge ficar com você. Faça o merge e eu sigo para a próxima.`);
-    else next([`Entreguei **${name}**.`, pr && `**PR:** ${pr}`, t.explanation, /^deploy/.test(t.summary) ? `**Deploy:** ${t.summary}` : ""].filter(Boolean).join("\n\n"));
+      return wait("merge", [`**${name}** está pronta e revisada: ${pr}`, proof, "Este repositório está configurado para o merge ficar com você. Faça o merge e eu sigo para a próxima."].filter(Boolean).join("\n\n"));
+    else next([`Entreguei **${name}**.`, pr && `**PR:** ${pr}`, t.explanation, proof, /^deploy/.test(t.summary) ? `**Deploy:** ${t.summary}` : ""].filter(Boolean).join("\n\n"));
   }
   d.say("Terminei esta ideia. Para mudar ou acrescentar algo, abra outra issue apontando para o mesmo repositório.");
   d.finish();
