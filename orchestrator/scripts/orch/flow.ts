@@ -4,12 +4,13 @@ import { workRoot } from "../../src/daily-cap.ts";
 import { behindBy } from "../../src/git-remote.ts";
 import { isBareApproval } from "../../src/ceo-node.ts";
 import { createWorktree, removeTicketResources, resume } from "../../src/graph.ts";
+import { asOwner } from "../../src/ticket.ts";
 import { adoptKeys, runTests, safeGit, secretPaths } from "../../src/guardrails.ts";
 import { type Ctx, die } from "./ctx.ts";
 import { attach, demandOf } from "./demand.ts";
 
 export async function run(c: Ctx) {
-  const request = c.positionals[0] ?? die('usage: orch run "<request>" [--repo <path>] [--id <id>] [--demand <id>]');
+  const request = c.positionals[0] ?? die('usage: orch run "<request>" [--repo <path>] [--id <id>] [--demand <id>] [--criteria "<owner instruction>" ...]');
   c.needCap();
   const id = c.values.id ?? `T-${Date.now().toString(36)}`;
   const repo = resolve(c.values.repo ?? c.host);
@@ -20,7 +21,7 @@ export async function run(c: Ctx) {
   await c.locked(id, async () => {
     const wt = prepare(c, repo, id);
     attachOrDrop(c, demand, repo, wt.worktree, id);
-    await c.drive(id, { id, request, ...wt });
+    await c.drive(id, { id, request, criteria: (c.values.criteria ?? []).filter((x) => x.trim()).map(asOwner), ...wt });
   });
 }
 

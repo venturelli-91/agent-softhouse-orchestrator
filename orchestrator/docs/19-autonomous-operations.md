@@ -29,8 +29,20 @@ Comment on the issue when it says it is waiting:
 | `ok` (also `sim`, `pode`, `aprovado`) | go on: approve, or try again after an error |
 | `cancelar` | during the questions or the PRD: ends the idea, nothing was created. Later: drops this delivery and goes to the next |
 | anything else | an instruction for the developer, which comes back through review |
+| `app: ...` | an instruction for the developer even when it looks like a setting of the orchestrator |
 
-Merging the pull request yourself on GitHub also counts as `ok`. A comment made while nothing waits is applied from the next delivery on. To stop an idea, close the issue or remove the label `orch`.
+Merging the pull request yourself on GitHub also counts as `ok`. To stop an idea, close the issue or remove the label `orch`.
+
+### Every instruction counts now
+
+A comment is never kept "for the next delivery":
+
+- **A delivery under way** gets it at its next step, before any default answer. The ticket goes back to the dev.
+- **A delivery that has not started** gets it in its request.
+- **A delivery that already ended** (its pull request waits for your merge, or its deploy was rolled back) cannot change any more. The instruction becomes a new delivery right after it, and the issue says so.
+- **A setting of the orchestrator** (token budget, daily cap, minutes per run) is not sent to the dev. The issue answers with the variable and where to change it: `env:` of the **Work** step in the inbox workflow.
+
+Each instruction becomes an acceptance criterion of the ticket, `Owner instruction: <your text>`. Triage and the planner keep it, the reviewer judges it like any other criterion, and the dev must link it to a test. If the dev can only prove it by hand, the approval waits for you. When the delivery ends, the issue shows a table: what you asked, the commit, and the test that proves it.
 
 ## When it runs
 

@@ -23,7 +23,7 @@ function world(pauses: Record<string, (Pause & { status?: string; failed_node?: 
     const n = tickets.get(id);
     if (n === undefined) return null;
     const p = pauses[id]?.[n];
-    const ticket = Ticket.parse({ id, request: "r", worktree: "w", base: "b", merge: "auto", evidence: ["pr:https://pr/1"], status: p ? (p.status ?? p.type) : "simulated_deploy",
+    const ticket = Ticket.parse({ id, request: "r", worktree: "w", base: "b", merge: "auto", evidence: ["pr:https://pr/1"], status: p ? (p.status ?? p.type) : "simulated_deploy", criteria: ["it works"],
       failed_node: p?.failed_node ?? "", history: Array.from({ length: n }, () => ({ node: "x", time: "", result: "", ms: 0 })), ...(p ? {} : end) });
     return { ticket, ...(p ? { pending: p } : {}) };
   };
@@ -95,18 +95,47 @@ test("the run after a usage limit tries the same ticket again instead of stoppin
   assert.deepEqual(answers(w.calls), ["retry"]);
 });
 
-test("a comment made while a ticket is under way is kept for the next delivery", async () => {
-  const w = world({ "I7-1": [{ type: "escalation", status: "escalated", failed_node: "dev", reason: "dev: daily token cap reached" }] });
+const limited = { type: "escalation", status: "escalated", failed_node: "dev", reason: "dev: daily token cap reached" };
+
+test("a comment made while a ticket is under way goes to that ticket now", async () => {
+  const w = world({ "I7-1": [limited] });
   await conduct(issue, null, none, w.deps);
   await conduct(issue, w.state(), ans("prefer green"), w.deps);
-  assert.match(w.calls.filter((c) => c[0] === "run")[1][1], /prefer green/);
+  assert.deepEqual(answers(w.calls), ["prefer green"]);
+  assert.ok(w.calls.filter((c) => c[0] === "run").every((c) => !c[1].includes("prefer green")), "never moved to another delivery");
+  assert.ok(w.said.every((t) => !/próxima entrega/.test(t)));
+  assert.match(w.said.join("\n"), /prefer green/);
 });
 
-test("a comment made while nothing waits goes into the next delivery", async () => {
+test("a comment made before any ticket of the delivery starts is a criterion of that delivery", async () => {
   const w = world({});
   await conduct(issue, fresh(), ans("prefer green"), w.deps);
   assert.match(w.calls[0][1], /wins over the text above:\nprefer green/);
-  assert.doesNotMatch(w.calls[1][1], /prefer green/);
+  assert.deepEqual(w.calls[0].slice(-2), ["--criteria", "prefer green"]);
+  assert.doesNotMatch(w.calls[1].join(" "), /prefer green/);
+});
+
+test("an instruction about the orchestrator itself is answered with where to change it, not sent to the dev", async () => {
+  const w = world({ "I7-1": [limited] });
+  await conduct(issue, null, none, w.deps);
+  await conduct(issue, w.state(), ans("aumente o limite de tokens"), w.deps);
+  assert.ok(w.calls.every((c) => !c.join(" ").includes("aumente")));
+  assert.match(w.said.join("\n"), /TOKEN_BUDGET_TICKET[\s\S]*TOKEN_CAP_DAILY/);
+});
+
+test("cancelar while nothing waits cancels the ticket under way", async () => {
+  const w = world({ "I7-1": [limited] });
+  await conduct(issue, null, none, w.deps);
+  await conduct(issue, w.state(), ans("cancelar"), w.deps);
+  assert.deepEqual(answers(w.calls), ["abort"]);
+});
+
+test("a delivery shows each instruction of the owner next to the commit and the test that prove it", async () => {
+  const end = { criteria: ["it works", "Owner instruction: use blue"], evidence: ["pr:https://pr/1", "commit:abc123"],
+    criteria_tests: [{ criterion: "Owner instruction: use blue", test: "test/ui.test.ts::button is blue" }] };
+  const w = world({ "I7-1": [{ type: "approval" }] }, {}, end);
+  await conduct(issue, null, none, w.deps);
+  assert.match(w.said.join("\n"), /\| Você pediu \| Commit \| Teste que prova \|[\s\S]*\| use blue \| abc123 \| test\/ui\.test\.ts::button is blue \|/);
 });
 
 test("defaults taken for open questions are told to the owner", async () => {
@@ -169,11 +198,53 @@ test("after a failed deploy nothing starts until the owner answers", async () =>
   assert.equal(w.calls.length, runs);
 });
 
-test("a change asked while a merge is the owner's is kept for the next delivery", async () => {
+test("a change asked while a merge is the owner's becomes the delivery right after it, told on the issue", async () => {
   const w = world({ "I7-1": [{ type: "approval" }] }, {}, { merge: "pr" });
   await conduct(issue, null, none, w.deps);
   assert.equal(await conduct(issue, w.state(), ans("make it green"), w.deps), "waiting");
-  assert.equal(w.state().note, "make it green");
+  const s = w.state();
+  assert.equal(s.note ?? "", "");
+  assert.equal(s.plan.backlog.length, 3);
+  assert.match(w.said.at(-1)!, /entrega 2[\s\S]*make it green[\s\S]*merge/);
+  await conduct(issue, w.state(), ans("and bigger"), w.deps);
+  assert.deepEqual(w.state().plan.backlog.slice(1, 3).map((l) => l.criteria), [["Owner instruction: make it green"], ["Owner instruction: and bigger"]], "in the order asked");
+  w.deps.prMerged = () => true;
+  await conduct(issue, w.state(), none, w.deps);
+  const run = w.calls.find((c) => c[0] === "run" && c[5] === "I7-2")!;
+  assert.deepEqual(run.slice(-2), ["--criteria", "make it green"], "the follow-up starts with the instruction as an owner criterion");
+});
+
+test("an instruction at a held promote becomes a follow-up and the promote keeps waiting", async () => {
+  const w = world({ "I7-1": [{ type: "promote" }] }, { risks: () => ["permissions"] });
+  w.deps.orch("run", "r", "--repo", "d", "--id", "I7-1");
+  assert.equal(await conduct(issue, { ...fresh(), held: "promote" }, ans("use blue"), w.deps), "waiting");
+  assert.deepEqual(answers(w.calls), []);
+  assert.deepEqual(w.state().plan.backlog[1].criteria, ["Owner instruction: use blue"]);
+  assert.equal(w.state().held, "promote");
+  assert.match(w.said.at(-1)!, /produção ainda espera o seu `ok`/);
+  await conduct(issue, w.state(), { ...ans("abort: keep the old layout"), at: "t10" }, w.deps);
+  assert.deepEqual(w.state().plan.backlog[2].criteria, ["Owner instruction: abort: keep the old layout"]);
+});
+
+test("a message that also mentions the token limit still sends the rest to the dev", async () => {
+  const w = world({ "I7-1": [limited] });
+  await conduct(issue, null, none, w.deps);
+  await conduct(issue, w.state(), ans("deixe o botão azul\n\naumente o limite de tokens"), w.deps);
+  assert.deepEqual(answers(w.calls), ["deixe o botão azul"]);
+  assert.match(w.said.join("\n"), /TOKEN_BUDGET_TICKET/);
+});
+
+test("an instruction is not given as a discovery answer, and a cancel does not leak into the next delivery", async () => {
+  const w = world({ "I7-1": [{ type: "discovery", questions: [] }, { type: "approval" }] }, { risks: () => [] });
+  const s = { ...fresh(), note: "use blue" };
+  w.deps.orch("run", "r", "--repo", "d", "--id", "I7-1");
+  await conduct(issue, s, none, w.deps);
+  assert.deepEqual(answers(w.calls), ["approve", "use blue"]);
+  const v = world({});
+  v.deps.orch("run", "r", "--repo", "d", "--id", "I7-1");
+  v.deps.load = (() => { const l = v.deps.load; let n = 0; return async (id: string) => { const x = await l(id); if (x && id === "I7-1" && n++ === 0) x.ticket.status = "deploying"; return x; }; })();
+  await conduct(issue, fresh(), ans("cancelar"), v.deps);
+  assert.ok(v.calls.some((c) => c[0] === "run" && c[5] === "I7-2"), "the next delivery still starts");
 });
 
 test("a graph that never stops asking ends as a wait", async () => {
