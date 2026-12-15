@@ -30,6 +30,14 @@ const criteriaMap = (t: T) =>
           "A `manual:` entry whose reason does not really prevent automating the criterion also rejects.",
       ]
     : [];
+// Without this each round reads the change afresh and finds one more detail, and the ticket runs out of attempts on points it could have fixed at once.
+const earlier = (t: T) =>
+  t.rejections.length
+    ? [
+        `Earlier rounds of this ticket were rejected for:\n${t.rejections.map((r) => `- ${r.replace(/\n/g, "\n  ")}`).join("\n")}\n` +
+          "First check that each of these is fixed. Reject for something new only when the latest change caused it or an acceptance criterion has no test at all; put any other new point in `caveats`.",
+      ]
+    : [];
 // The reviewer must see every changed line: a diff over the limit goes to the CEO instead of being cut (multi-task tickets reach this).
 export const DIFF_LIMIT = 60_000;
 const diff = (t: T) => {
@@ -58,6 +66,7 @@ function reviewStep(name: "reviewer" | "design" | "qa", files: (t: T) => string[
       context: context(
         ticketData(t),
         ...requestBlock(t.request),
+        ...earlier(t),
         evidenceNote(v.evidence),
         "`explanation`: what changed and why, in plain language a non-programmer follows, up to 6 lines.",
         "`caveats`: only when approving, points that do not block this delivery but deserve a later ticket, one per item; each becomes a backlog item.",

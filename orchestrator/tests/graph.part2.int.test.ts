@@ -299,3 +299,12 @@ test("an adopted ticket skips the planner, and a dev that changes the adopted co
   assert.equal(paused(g.r)?.type, "escalation");
   assert.match(String(paused(g.r)?.reason), /changed the adopted content/);
 });
+
+test("a reviewer of a later round gets the earlier rejections and is told to check those first", async () => {
+  const ctx: string[] = [];
+  const fails = reviewerFailsOnceHere();
+  knobs.override.reviewer = (req) => (ctx.push(req.context), fails());
+  await start();
+  assert.doesNotMatch(ctx[0], /Earlier rounds/);
+  assert.match(ctx[1], /Earlier rounds of this ticket were rejected for:\n- reviewer: again\nFirst check that each of these is fixed/);
+});

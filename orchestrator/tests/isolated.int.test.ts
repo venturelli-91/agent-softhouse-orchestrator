@@ -78,6 +78,8 @@ test(`a new ${stack} project is built by the two users together and its checks p
     writeFileSync(join(dir, "tests", "test_sum.py"), "import duckdb\n\n\ndef test_sum():\n    assert duckdb.sql('select 1 + 1').fetchall() == [(2,)]\n");
     safeGit(dir, "add", "-A");
     safeGit(dir, "-c", "user.name=t", "-c", "user.email=t@x.local", "commit", "-q", "-m", "sum");
+    const as = (...cmd: string[]) => execFileSync("sudo", ["-n", "-u", process.env.ORCH_AGENT_USER!, "--", "env", "HOME=/home/agent", `PATH=${process.env.PATH}`, ...cmd], { cwd: dir, encoding: "utf8" });
+    assert.equal(as("uv", "run", "python", "-m", "app").trim(), "my-list", "the command the README gives starts the app");
     const commands = ["uv run pytest", "uv run ruff check"];
     const first = verifyEvidence(dir, base, commands);
     assert.ok(!first.ok && first.host?.some((h) => h.startsWith("pyproject.toml@")));
