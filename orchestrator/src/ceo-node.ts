@@ -10,6 +10,9 @@ import { asOwner, type T } from "./ticket.ts";
 // On an escalation these words are not an answer: they would reach the dev as its instruction.
 export const isBareApproval = (answer?: string) => answer === undefined || /^(approve|approved|ok|yes|lgtm)$/i.test(answer.trim());
 
+// What the CEO typed, as a criterion the dev must prove; graph commands and bare approvals are not instructions.
+const owned = (r: string) => (r === "retry" || isBareApproval(r) ? [] : [asOwner(r.replace(/^CEO: (?=abort:)/i, ""))]);
+
 // The deploy view shown to the CEO: exactly today's keys. `withTarget` keeps the target; the pair's production preview drops it.
 const deployView = (target: string, c: DeployConfig | null, withTarget = true) => ({
   ...(withTarget ? { target } : {}),
@@ -91,7 +94,7 @@ export const ceoApproval = async (t: T): Promise<Partial<T>> => {
   if (!reason) {
     if (r === "approve") return { status: "approved", history: h("approved") };
     const summary = `CEO rejected: ${r}`.slice(0, 500);
-    return { status: "dev_failed", revisions: t.revisions + 1, summary, rejections: [...t.rejections, summary], criteria: [...t.criteria, asOwner(r)], history: h("rejected") };
+    return { status: "dev_failed", revisions: t.revisions + 1, summary, rejections: [...t.rejections, summary], criteria: [...t.criteria, ...owned(r)], history: h("rejected") };
   }
   // No change needed: approve closes the ticket; any other text is an instruction for the dev (below).
   if (t.status === "no_change" && r === "approve") return { status: "closed", history: h("closed: no change needed") };
@@ -108,7 +111,7 @@ export const ceoApproval = async (t: T): Promise<Partial<T>> => {
     return { status: "retry", summary: t.summary_before_failure, history: h("retry") };
   // Any other escalation: the CEO instructs the dev (only if criteria already exist).
   if (!t.criteria.length) return { status: "aborted", history: h("aborted") };
-  return { status: "dev_failed", revisions: 0, summary: `CEO instructed: ${r}`.slice(0, 500), criteria: [...t.criteria, asOwner(r)], history: h("resumed") };
+  return { status: "dev_failed", revisions: 0, summary: `CEO instructed: ${r}`.slice(0, 500), criteria: [...t.criteria, ...owned(r)], history: h("resumed") };
 };
 
 const LIST_LINES = 40;

@@ -182,6 +182,16 @@ test("an owner's instruction becomes a criterion the dev must prove, and one wit
   assert.deepEqual(paused(r)?.manual_criteria, [`${asked}: a color on screen`]);
 });
 
+test("retry is a command of the graph, never an owner criterion", async () => {
+  knobs.override.reviewer = () => ({ verdict: "rejected", comments: "redo it", summary: "x" });
+  const g = await start();
+  assert.match(String(paused(g.r)?.reason), /cap of 2/);
+  knobs.override.reviewer = () => approved();
+  await answer(g, "retry");
+  const s = await g.graph.getState(g.cfg);
+  assert.ok(!s.values.criteria.some((c: string) => c.includes("retry")));
+});
+
 test("an instruction given at the start survives the planner's own criteria", async () => {
   knobs.override.triage = ambiguous;
   const g = await start("T-1", new MemorySaver(), { criteria: ["Owner instruction: keep it short"] });

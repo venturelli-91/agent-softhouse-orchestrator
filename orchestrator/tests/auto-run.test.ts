@@ -205,8 +205,43 @@ test("a change asked while a merge is the owner's becomes the delivery right aft
   const s = w.state();
   assert.equal(s.note ?? "", "");
   assert.equal(s.plan.backlog.length, 3);
-  assert.deepEqual(s.plan.backlog[1].criteria, ["make it green"]);
   assert.match(w.said.at(-1)!, /entrega 2[\s\S]*make it green[\s\S]*merge/);
+  await conduct(issue, w.state(), ans("and bigger"), w.deps);
+  assert.deepEqual(w.state().plan.backlog.slice(1, 3).map((l) => l.criteria), [["Owner instruction: make it green"], ["Owner instruction: and bigger"]], "in the order asked");
+  w.deps.prMerged = () => true;
+  await conduct(issue, w.state(), none, w.deps);
+  const run = w.calls.find((c) => c[0] === "run" && c[5] === "I7-2")!;
+  assert.deepEqual(run.slice(-2), ["--criteria", "make it green"], "the follow-up starts with the instruction as an owner criterion");
+});
+
+test("an instruction at a held promote becomes a follow-up and the promote keeps waiting", async () => {
+  const w = world({ "I7-1": [{ type: "promote" }] }, { risks: () => ["permissions"] });
+  w.deps.orch("run", "r", "--repo", "d", "--id", "I7-1");
+  assert.equal(await conduct(issue, { ...fresh(), held: "promote" }, ans("use blue"), w.deps), "waiting");
+  assert.deepEqual(answers(w.calls), []);
+  assert.deepEqual(w.state().plan.backlog[1].criteria, ["Owner instruction: use blue"]);
+  assert.equal(w.state().held, "promote");
+});
+
+test("a message that also mentions the token limit still sends the rest to the dev", async () => {
+  const w = world({ "I7-1": [limited] });
+  await conduct(issue, null, none, w.deps);
+  await conduct(issue, w.state(), ans("deixe o botão azul\n\naumente o limite de tokens"), w.deps);
+  assert.deepEqual(answers(w.calls), ["deixe o botão azul"]);
+  assert.match(w.said.join("\n"), /TOKEN_BUDGET_TICKET/);
+});
+
+test("an instruction is not given as a discovery answer, and a cancel does not leak into the next delivery", async () => {
+  const w = world({ "I7-1": [{ type: "discovery", questions: [] }, { type: "approval" }] }, { risks: () => [] });
+  const s = { ...fresh(), note: "use blue" };
+  w.deps.orch("run", "r", "--repo", "d", "--id", "I7-1");
+  await conduct(issue, s, none, w.deps);
+  assert.deepEqual(answers(w.calls), ["approve", "use blue"]);
+  const v = world({});
+  v.deps.orch("run", "r", "--repo", "d", "--id", "I7-1");
+  v.deps.load = (() => { const l = v.deps.load; let n = 0; return async (id: string) => { const x = await l(id); if (x && id === "I7-1" && n++ === 0) x.ticket.status = "deploying"; return x; }; })();
+  await conduct(issue, fresh(), ans("cancelar"), v.deps);
+  assert.ok(v.calls.some((c) => c[0] === "run" && c[5] === "I7-2"), "the next delivery still starts");
 });
 
 test("a graph that never stops asking ends as a wait", async () => {

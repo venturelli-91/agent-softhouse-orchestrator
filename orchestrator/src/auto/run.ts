@@ -1,7 +1,7 @@
 // Conducts one idea: plan once, then each backlog line through the graph, answering its pauses by policy.
 // Everything that touches the world comes in as `Deps`, so the whole flow is tested without a model or GitHub.
 import { DONE } from "../ticket-store.ts";
-import { OWNER, ownerCriteria, type T } from "../ticket.ts";
+import { asOwner, OWNER, ownerCriteria, type T } from "../ticket.ts";
 import type { Issue, Said } from "./inbox.ts";
 import { type Plan, requestOf } from "./kickoff.ts";
 import { decide, LIMIT, ownerAnswer, type Pause } from "./policy.ts";
@@ -69,6 +69,7 @@ function obeyed(t: T) {
   return `| Você pediu | Commit | Teste que prova |\n|---|---|---|\n${rows.join("\n")}`;
 }
 
+const FOLLOW_UP = "Ajuste pedido: ";
 const HOW = "Responda `ok` para seguir, `cancelar` para desistir desta entrega, ou escreva o que mudar.";
 
 export async function conduct(issue: Issue, known: IdeaState | null, said: Said, d: Deps): Promise<Outcome> {
@@ -94,19 +95,24 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
   };
   let reply = known ? said.answer : "";
   let cancel = false;
+  // Comments arrive joined: each paragraph is routed on its own, so a setting does not take the rest of the message with it.
   const instruct = (text: string) => {
-    if (!text || ownerAnswer(text, "approval") === "approve") return;
-    if (ABOUT_ORCH.test(text) && !/^app:/i.test(text)) return d.say(WHERE);
-    state.note = [state.note, text.replace(/^app:\s*/i, "")].filter(Boolean).join("\n\n");
+    const parts = text.split(/\n\s*\n/).map((p) => p.trim()).filter((p) => p && !["approve", "abort"].includes(ownerAnswer(p, "approval")));
+    const orch = parts.filter((p) => ABOUT_ORCH.test(p) && !/^app:/i.test(p));
+    if (orch.length) d.say(WHERE);
+    const rest = parts.filter((p) => !orch.includes(p)).map((p) => p.replace(/^app:\s*/i, ""));
+    state.note = [state.note, ...rest].filter(Boolean).join("\n\n");
   };
   // A delivery that already ended cannot take the instruction: it becomes the delivery right after it.
   const followUp = (name: string) => {
     const text = state.note ?? "";
     state.note = "";
-    const title = `Ajuste pedido: ${cell(text).slice(0, 80)}`;
-    state.plan.backlog.splice(state.at + 1, 0, { title, request: `The owner asked for this change on top of "${name}":\n\n${text}`, criteria: [text.slice(0, 1000)], failures: [] });
+    const title = `${FOLLOW_UP}${cell(text).slice(0, 80)}`;
+    let at = state.at + 1;
+    while (state.plan.backlog[at]?.title.startsWith(FOLLOW_UP)) at++;
+    state.plan.backlog.splice(at, 0, { title, request: `The owner asked for this change on top of "${name}":\n\n${text}`, criteria: [asOwner(text)], failures: [] });
     d.save(state);
-    return `**${name}** já tinha terminado, então o seu pedido virou a entrega ${state.at + 2}: **${title}**`;
+    return `**${name}** já tinha terminado, então o seu pedido virou a entrega ${at + 1}: **${title}**`;
   };
   // Uses the reply up: from the next save on it is not read again.
   const take = (type: string) => {
@@ -172,7 +178,8 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
       d.sync(state);
       state.held = "";
       const request = requestOf(line) + (state.note ? `\n\nNote from the CEO, which wins over the text above:\n${state.note}` : "");
-      const r = d.orch("run", request, "--repo", state.dir, "--id", id, ...(state.note ? ["--criteria", state.note] : []));
+      const owned = [...ownerCriteria(line.criteria).map((c) => c.slice(OWNER.length)), ...(state.note ? [state.note] : [])];
+      const r = d.orch("run", request, "--repo", state.dir, "--id", id, ...owned.flatMap((c) => ["--criteria", c]));
       cur = await d.load(id);
       if (!cur) {
         if (/daily token cap/.test(r.out)) return "later";
@@ -201,9 +208,17 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
       } else if (state.held) {
         const merged = cur.pending.type === "approval" && d.prMerged(cur.ticket);
         if (!reply && !merged) return "waiting";
-        args = ["approve", id, merged ? "approve" : take(cur.pending.type)];
+        const a = merged ? "approve" : take(cur.pending.type);
+        // The code is already merged: an instruction here cannot change it, so it becomes the next delivery and production still waits.
+        if (cur.pending.type === "promote" && !["approve", "abort"].includes(a)) {
+          instruct(a);
+          if (state.note) d.say(followUp(name));
+          d.save(state);
+          return "waiting";
+        }
+        args = ["approve", id, a];
         state.held = "";
-      } else if (state.note && cur.ticket.criteria.length && cur.pending.type !== "promote") {
+      } else if (state.note && cur.ticket.criteria.length && !["promote", "discovery"].includes(cur.pending.type)) {
         // Before any default: the owner's instruction goes to this ticket now, and the ceo node makes it a criterion.
         gave = state.note;
         args = ["approve", id, ownerAnswer(gave, cur.pending.type)];
@@ -240,6 +255,7 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
       cur = after;
     }
 
+    cancel = false;
     if (state.note) d.say(followUp(name));
     const t = cur.ticket;
     const pr = prOf(t);
