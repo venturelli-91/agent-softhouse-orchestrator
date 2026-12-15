@@ -12,7 +12,7 @@ import { runAgent } from "../run-agent.ts";
 import type { Idea } from "./idea.ts";
 import { backlogMarkdown, decisionsMarkdown, type Plan, specMarkdown } from "./kickoff.ts";
 import { wipe } from "./repo.ts";
-import { ciFor, KNOWN, type Stack } from "./stacks.ts";
+import { ciFor, KNOWN, type Stack, UV_VERSION } from "./stacks.ts";
 
 const DOCS = ["README.md", "docs/README.md", "docs/spec.md", "docs/decisions.md", "docs/backlog.md", "docs/architecture.md", "docs/testing.md"];
 // The owner studies the notes in their own language; everything else in the repository is in English.
@@ -50,7 +50,9 @@ const FILES = {
   python: (p: Plan) => ({
     ".gitignore": ".venv/\n__pycache__/\n.pytest_cache/\n.ruff_cache/\n.env*\n*.log\n",
     "pyproject.toml": `[project]\nname = "${p.name}"\nversion = "0.1.0"\nrequires-python = ">=3.12"\ndependencies = []\n\n[dependency-groups]\ndev = ["pytest>=8", "ruff>=0.9"]\n\n` +
-      '[tool.uv]\npackage = false\n\n[tool.pytest.ini_options]\npythonpath = ["src"]\ntestpaths = ["tests"]\n\n[tool.ruff]\nline-length = 120\n',
+      // Installed by `uv sync`, so `python -m app` (the README command) and the tests import the same code.
+      `[build-system]\nrequires = ["uv_build>=${UV_VERSION},<0.14"]\nbuild-backend = "uv_build"\n\n[tool.uv.build-backend]\nmodule-name = "app"\n\n` +
+      '[tool.pytest.ini_options]\ntestpaths = ["tests"]\n\n[tool.ruff]\nline-length = 120\n',
     "src/app/__init__.py": `NAME = "${p.name}"\n`,
     "src/app/__main__.py": 'from app import NAME\n\nif __name__ == "__main__":\n    print(NAME)\n',
     "tests/test_app.py": `from app import NAME\n\n\ndef test_the_project_loads():\n    assert NAME == "${p.name}"\n`,
