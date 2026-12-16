@@ -4,7 +4,7 @@ import type { Usage } from "./run-agent.ts";
 
 export const MAX_REVISIONS = 2;
 // Graph steps in one run until a pause. Tasks have no cap, so this only stops a runaway loop:
-// revisions are capped by MAX_REVISIONS and a task made by a resplit is never split again.
+// revisions are capped by MAX_REVISIONS, and resplits by the ticket budget and TOKEN_CAP_DAILY.
 export const RECURSION_LIMIT = 10_000;
 export const MAX_ACTIVE_TICKETS = 5;
 export const NODE_TIMEOUT_MS = 600_000;

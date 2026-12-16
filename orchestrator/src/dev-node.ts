@@ -109,11 +109,9 @@ const firstPass = (t: T) => {
 };
 
 // Out of turns on the first pass: the planner splits what is left instead of running the same work again.
-// A task the planner already split, a revision or adopted code still goes to the CEO.
+// A task the planner made is split again, until it fits or a token cap stops it. A revision or adopted code goes to the CEO.
 const outOfTurns = (t: T, e: TurnLimit): Partial<T> => {
-  const task = t.tasks[t.task_done] ?? "";
   if (t.adopt_tree || !firstPass(t)) return escalate(t, "dev", `${RAN_OUT} on a revision or on adopted code. ${NARROW}`, e.usage);
-  if (t.split_tasks.includes(task)) return escalate(t, "dev", `${RAN_OUT}, even after the planner split it: ${task}. ${NARROW}`, e.usage);
   return { status: "resplit", history: log(t, "dev", `${RAN_OUT}: the planner splits the rest`, e.usage) };
 };
 
