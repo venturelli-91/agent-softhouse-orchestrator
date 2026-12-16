@@ -44,7 +44,7 @@ The graph pauses with type `spec` when a decision is `risky` or a risk rule of t
 
 In `orch auto` ([17-autonomous.md](17-autonomous.md)): a risky spec in a live app waits; otherwise it goes on and the issue lists its decisions, so the owner can still change them with a comment.
 
-A risky ticket in a live app therefore waits twice: at the spec, before any code, and at the approval of the pull request. That is deliberate. The first ok approves a plan, while the second approves the code that was really written, and the diff can bring risks the plan did not show (a new dependency, a migration, host files).
+A ticket with a risk (a flag of triage) in a live app therefore waits twice: at the spec, before any code, and at the approval of the pull request. That is deliberate. The first ok approves a plan, while the second approves the code that was really written, and the diff can bring risks the plan did not show (a new dependency, a migration, host files). A spec held only for a decision marked risky waits once, unless the diff then shows a risk.
 
 ## Cost
 
