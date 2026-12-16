@@ -26,6 +26,7 @@ export const PERMISSIONS: Record<Role, { tools: string[]; allow: string[]; deny:
   triage: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
   discovery: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
   planner: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
+  spec: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
   reviewer: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
   design: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },
   qa: { tools: READ_ONLY, allow: READ_HERE, deny: SECRETS },

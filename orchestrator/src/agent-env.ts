@@ -9,7 +9,7 @@ export type Env = Record<string, string | undefined>;
 
 export const SHELL = shellName();
 
-export type Role = "triage" | "discovery" | "planner" | "dev" | "reviewer" | "design" | "qa" | "devops" | "knowledge" | "docs" | "lessons" | "owner";
+export type Role = "triage" | "discovery" | "planner" | "spec" | "dev" | "reviewer" | "design" | "qa" | "devops" | "knowledge" | "docs" | "lessons" | "owner";
 
 export const ALLOWED_ENV = [
   "PATH", "PATHEXT", "SystemRoot", "windir", "COMSPEC", "USERPROFILE", "HOME", "HOMEDRIVE", "HOMEPATH",

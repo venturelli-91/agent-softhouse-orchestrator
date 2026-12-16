@@ -69,6 +69,8 @@ function obeyed(t: T) {
   return `| Você pediu | Commit | Teste que prova |\n|---|---|---|\n${rows.join("\n")}`;
 }
 
+const choices = (p: Pause) => bullets((p.decisions ?? []).map((x) => `${x.title} → **${x.decision}**. ${x.why}`));
+
 const FOLLOW_UP = "Ajuste pedido: ";
 const HOW = "Responda `ok` para seguir, `cancelar` para desistir desta entrega, ou escreva o que mudar.";
 
@@ -231,11 +233,13 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
         if (v.do === "later") return "later";
         if (v.do === "hold") {
           const pr = prOf(cur.ticket);
-          return wait(cur.pending.type, [`**${name}** espera você.`, `**Motivo:** ${v.why}`, pr && `**PR:** ${pr}`, cur.ticket.explanation, HOW].filter(Boolean).join("\n\n"));
+          const spec = cur.pending.decisions?.length && `**Decisões da spec:**\n${choices(cur.pending)}`;
+          return wait(cur.pending.type, [`**${name}** espera você.`, `**Motivo:** ${v.why}`, spec, pr && `**PR:** ${pr}`, cur.ticket.explanation, HOW].filter(Boolean).join("\n\n"));
         }
         if (v.answer === "retry" && !LIMIT.test(cur.pending.reason ?? "")) state.retried.push(key);
         if (cur.pending.questions?.length)
           d.say(`**${name}**: segui com estas respostas. Comente se quiser mudar.\n\n${bullets(cur.pending.questions.map((q) => `${q.question} → **${q.default}**`))}`);
+        if (cur.pending.decisions?.length) d.say(`**${name}**: a spec decidiu assim. Comente se quiser mudar.\n\n${choices(cur.pending)}`);
         args = ["approve", id, v.answer];
       }
       d.save(state);

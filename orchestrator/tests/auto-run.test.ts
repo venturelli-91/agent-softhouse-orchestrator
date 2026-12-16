@@ -305,3 +305,13 @@ test("a delivery saved before goal, scope and dependencies existed still becomes
   const all = Plan.parse({ ...plan, backlog: [line("one"), { ...line("two"), goal: "the list sorts", depends_on: [1], scope_out: ["drag and drop"], risks: ["touches_schema"] }] }).backlog;
   assert.match(requestOf(all[1], all), /Goal: the list sorts\n\nDepends on: 1\. one\n\nOut of scope:\n- drag and drop\n\nRisk flags: touches_schema/);
 });
+
+test("the decisions of a spec are told to the owner when it goes on, and shown when it waits", async () => {
+  const decisions = [{ title: "Drop the old table", decision: "drop it", why: "unused", risky: true }];
+  const on = world({ "I7-1": [{ type: "spec", decisions }] }, { live: () => false });
+  await conduct(issue, null, none, on.deps);
+  assert.ok(on.said.some((t) => t.includes("Drop the old table → **drop it**. unused")));
+  const held = world({ "I7-1": [{ type: "spec", decisions }] });
+  assert.equal(await conduct(issue, null, none, held.deps), "waiting");
+  assert.match(held.said.at(-1)!, /Drop the old table → \*\*drop it\*\*/);
+});

@@ -3,6 +3,7 @@ import { DEFAULT_TEST, TestSpec } from "./commands.ts";
 import { LoadConfig, RepoDeploy, WebcheckConfig } from "./repo-config.ts";
 import { TestCounts } from "./test-report.ts";
 import type { Usage } from "./run-agent.ts";
+import type { DeliverySpec } from "./spec-node.ts";
 import { SPECIALTIES } from "./specialties.ts";
 
 export { DEV_FILE, SPECIALTIES } from "./specialties.ts";
@@ -103,6 +104,11 @@ export const Ticket = z.object({
   lessons_in: z.string().default(""),
   // path@blob of the notes the graph committed: only these stay out of the reviewer's diff.
   lesson_files: z.array(z.string()).default([]),
+  // A spec written before the dev (`specs` in the repo config); `spec_file` is where it was committed.
+  specs: z.boolean().default(false),
+  // Not `spec`: that is the node's name.
+  delivery_spec: z.custom<DeliverySpec>().nullable().default(null),
+  spec_file: z.string().default(""),
   // `orch adopt`: the tree of the CEO's own changes; the first dev pass only commits it, unchanged.
   adopt_tree: z.string().default(""),
   rules: z.string().default(""),

@@ -39,7 +39,7 @@ function configure(home: string, dir: string, slug: string, own: Record<string, 
   for (const k of ["webcheck", "load"]) if (k in mine) throw new Error(`${k} is not supported by orch auto yet`);
   const file = join(home, "config.json");
   const all = json(file) ?? {};
-  const defaults = { merge: "auto", publisher: "github", base_repo: slug, lessons: LESSONS_LANGUAGE, install: existsSync(join(dir, "package-lock.json")) };
+  const defaults = { merge: "auto", publisher: "github", base_repo: slug, lessons: LESSONS_LANGUAGE, specs: true, install: existsSync(join(dir, "package-lock.json")) };
   all.repos = { ...all.repos, [resolve(dir)]: { ...defaults, ...mine } };
   writeFileSync(file, JSON.stringify(all, null, 1));
 }

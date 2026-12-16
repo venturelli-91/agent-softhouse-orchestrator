@@ -14,6 +14,7 @@ test("every stack writes settings the graph accepts and a CI that runs the same 
     const files = commonFiles({ text: "idea", repo: "", visibility: "private" }, plan, s);
     const cfg = RepoConfig.parse(JSON.parse(files[".orchestrator.json"]));
     assert.equal(cfg.lessons, "pt-BR");
+    assert.equal(cfg.specs, true);
     for (const t of s.test) assert.ok(isSafeCommand(t) && files[".github/workflows/ci.yml"].includes(`- run: ${t}\n`), t);
   }
   assert.doesNotMatch(ciFor(KNOWN.python), /setup-node/);

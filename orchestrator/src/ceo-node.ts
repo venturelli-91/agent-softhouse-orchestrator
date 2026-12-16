@@ -33,6 +33,14 @@ export const ceoApproval = async (t: T): Promise<Partial<T>> => {
     const answer = r.replace(/^abort:?\s*/, "").trim() || "rejected";
     return { status: "not_promoted", summary: `not promoted: ${answer}`.slice(0, 500), history: log(t, "ceo_approval", "not promoted") };
   }
+  // A spec with a risky decision or an active risk rule, before any code: ok sends it to the dev, any other text rewrites it.
+  if (t.status === "spec_review") {
+    const active_flags = Object.entries(t.flags).filter(([, on]) => on).map(([k]) => k);
+    const r = interrupt({ type: "spec", ticket: t.id, title: t.title, summary: t.summary, goal: t.delivery_spec?.goal, decisions: t.delivery_spec?.decisions ?? [], active_flags }) as string;
+    if (/^abort(:|$)/.test(r)) return { status: "aborted", history: log(t, "ceo_approval", "aborted at the spec") };
+    if (isBareApproval(r)) return { status: "dev", history: log(t, "ceo_approval", "spec approved") };
+    return { status: "respec", criteria: [...t.criteria, ...owned(r)], history: log(t, "ceo_approval", "spec to rewrite") };
+  }
   const v = t.status === "approval" && t.evidence.length ? verifyTicket(t) : null;
   const reason =
     t.status === "approval"
@@ -111,6 +119,9 @@ export const ceoApproval = async (t: T): Promise<Partial<T>> => {
     return { status: "retry", summary: t.summary_before_failure, history: h("retry") };
   // Any other escalation: the CEO instructs the dev (only if criteria already exist).
   if (!t.criteria.length) return { status: "aborted", history: h("aborted") };
+  // A spec that stopped on an error: the instruction rewrites the spec instead of sending the dev on without one.
+  // `failed_node` outlives its escalation, so only the spec's own stop counts.
+  if (t.status === "escalated" && t.failed_node === "spec") return { status: "respec", criteria: [...t.criteria, ...owned(r)], history: h("spec to rewrite") };
   return { status: "dev_failed", revisions: 0, summary: `CEO instructed: ${r}`.slice(0, 500), criteria: [...t.criteria, ...owned(r)], history: h("resumed") };
 };
 
@@ -140,5 +151,5 @@ const hostDiff = (t: T) => {
   return `${diff.slice(0, HOST_DIFF_CHARS)}\n[TRUNCATED: the full diff is in ${file}]`;
 };
 
-const RETRYABLE = ["triage", "discovery", "planner", "dev", "secrets", "reviewer", "design", "qa", "webcheck", "load", "publish", "deploy"];
+const RETRYABLE = ["triage", "discovery", "planner", "spec", "dev", "secrets", "reviewer", "design", "qa", "webcheck", "load", "publish", "deploy"];
 const POST_DEV = ["secrets", "reviewer", "design", "qa", "webcheck", "load", "publish", "deploy"];

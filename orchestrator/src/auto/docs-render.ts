@@ -3,6 +3,14 @@ export const MAX_LINES = 150;
 const count = (text: string) => text.trimEnd().split("\n").length;
 const render = (title: string, sections: string[]) => `# ${title}\n\n${sections.join("\n\n")}\n`;
 
+// ponytail: only a leading code with a hyphen or a separator ("ADR-1", "A39:") is cut; "S3 bucket" is a name, so a bare "A39 login" stays.
+// A cut that leaves a title too short for a schema is not made.
+const CODE = /^(?:[A-Z]{1,3}-\d+|[A-Z]{1,3}\d+[:.)])[:.)]?\s*/;
+export const noCode = (title: string) => {
+  const cut = title.replace(CODE, "");
+  return cut.length >= 3 ? cut : title;
+};
+
 export const slug = (title: string) =>
   title.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "untitled";
 
