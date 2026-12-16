@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { devTurns } from "./agent-env.ts";
 import { agentUser } from "./agent-user.ts";
-import { MAX_FILE_LINES, MAX_LINE_COLS, verifyTicket } from "./guardrails.ts";
+import { MAX_FILE_LINES, MAX_LINE_COLS, NODE_TIMEOUT_MS, verifyTicket } from "./guardrails.ts";
 import { CRITERIA_GAP, UNTESTED } from "./evidence.ts";
 import { commands, DEFAULT_TEST, type Test } from "./commands.ts";
 import { skipAlerts } from "./test-report.ts";
@@ -30,10 +30,8 @@ export const devRules = (tests: Test = DEFAULT_TEST, turns?: number) => {
   `split by responsibility instead of growing a file. The orchestrator rejects the commit otherwise. ` +
   `Test first: write the test that fails without the change, then the code. A diff that changes logic without adding or changing a test is rejected. ` +
   CRITERIA_RULE +
-  (turns
-    ? `You have at most ${turns} turns and uncommitted work is lost value: ` +
-      `get a first version passing ${test} and commit it early, then refine and commit again. `
-    : "") +
+  `You have ${turns ? `at most ${turns} turns and ` : ""}at most ${NODE_TIMEOUT_MS / 60_000} minutes, and uncommitted work is lost value: ` +
+  `get a first version passing ${test} and commit it early, then refine and commit again. ` +
   `If the request needs no code change (a check or review that finds nothing to fix), commit nothing and set \`no_change\` to what you verified and why: the CEO decides. ` +
   `Run the build and the tests exactly as the repo's scripts define them: never set NODE_ENV yourself, CI does not. ` +
   `A refactor keeps behavior: first add a test that pins the current behavior if none does, never edit an existing test's assertion, ` +
@@ -110,9 +108,15 @@ const firstPass = (t: T) => {
 
 // Out of turns on the first pass: the planner splits what is left instead of running the same work again.
 // A task the planner made is split again, until it fits or a token cap stops it. A revision or adopted code goes to the CEO.
+// Two timeouts in a row are a hanging command (watch mode, a server, a prompt), not size: splitting would not end it, and a
+// timed-out run reports no usage, so no cap would count it.
 const outOfTurns = (t: T, e: TurnLimit): Partial<T> => {
   if (t.adopt_tree || !firstPass(t)) return escalate(t, "dev", `${RAN_OUT} on a revision or on adopted code. ${NARROW}`, e.usage);
-  return { status: "resplit", history: log(t, "dev", `${RAN_OUT}: the planner splits the rest`, e.usage) };
+  const timeout = e.message.endsWith("timeout");
+  const last = t.history.filter((h) => h.node === "dev").at(-1)?.result ?? "";
+  if (timeout && last.startsWith(`${RAN_OUT} (timeout)`))
+    return escalate(t, "dev", `the dev timed out twice in a row: a command may hang (watch mode, a server, a prompt). ${NARROW}`, e.usage);
+  return { status: "resplit", history: log(t, "dev", `${RAN_OUT}${timeout ? " (timeout)" : ""}: the planner splits the rest`, e.usage) };
 };
 
 export const dev = guarded("dev", async (t) => {

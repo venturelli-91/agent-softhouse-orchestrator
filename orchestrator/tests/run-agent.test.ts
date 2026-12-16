@@ -6,7 +6,7 @@ import { minimalEnv, PERMISSIONS, SHELL } from "../src/guardrails.ts";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claudeArgs, claudeCall, ENGLISH, loadPrompt, NodeFailure, parseOutput, TransientFailure, withRetry } from "../src/run-agent.ts";
+import { claudeArgs, claudeCall, ENGLISH, loadPrompt, NodeFailure, parseOutput, spawnError, TransientFailure, TurnLimit, withRetry } from "../src/run-agent.ts";
 import { isCritical, Ticket } from "../src/ticket.ts";
 
 const schema = z.object({ ok: z.boolean() });
@@ -61,6 +61,13 @@ test("model, effort and turns come only from the environment; per-role override"
   assert.equal(arg(a, "--max-turns"), "5");
   assert.equal(arg(claudeArgs({ role: "dev", schema }, "sys", env), "--model"), "m-x");
   assert.throws(() => claudeArgs({ role: "dev", schema }, "sys", {}), /missing env/);
+});
+
+test("a timed-out agent is a TurnLimit, any other spawn error a NodeFailure", () => {
+  const abort = Object.assign(new Error("aborted"), { name: "AbortError" });
+  assert.ok(spawnError("dev", abort) instanceof TurnLimit);
+  assert.equal(spawnError("dev", abort).message, "dev: timeout");
+  assert.ok(!(spawnError("dev", new Error("ENOENT")) instanceof TurnLimit));
 });
 
 test("turns 0 means no turn limit", () => {

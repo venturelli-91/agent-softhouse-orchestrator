@@ -113,6 +113,10 @@ export function claudeCall(req: Parameters<typeof claudeArgs>[0], system: string
   };
 }
 
+// A timeout is the work outgrowing one session, like max_turns: the dev hands the rest to the planner.
+export const spawnError = (role: Role, e: Error) =>
+  e.name === "AbortError" ? new TurnLimit(`${role}: timeout`) : new NodeFailure(`${role}: ${e.message}`);
+
 const claudeSubscription: Executor = {
   async run<T>(req: Req<T>, ds: DeepSeek | null = null): Promise<Result<T>> {
     const { args, env } = claudeCall(req, loadPrompt(req.files), ds);
@@ -124,8 +128,7 @@ const claudeSubscription: Executor = {
       let err = "";
       p.stdout.on("data", (d) => (out += d));
       p.stderr.on("data", (d) => (err += d));
-      // A timeout is the work outgrowing one session, like max_turns: the dev hands the rest to the planner.
-      p.on("error", (e) => fail(e.name === "AbortError" ? new TurnLimit(`${req.role}: timeout`) : new NodeFailure(`${req.role}: ${e.message}`)));
+      p.on("error", (e) => fail(spawnError(req.role, e)));
       p.on("close", (code) => (out ? ok(out) : fail(new NodeFailure(`${req.role}: exit ${code}: ${err.slice(0, 300)}`))));
       p.stdin.end(req.context);
     });
