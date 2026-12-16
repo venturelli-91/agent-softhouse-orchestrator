@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Creates the user that runs every piece of agent-written code, and proves it cannot reach the GitHub token. Any failure stops the job.
+# Runs again on every job: a machine of your own keeps the user and the group from the last one.
 set -euo pipefail
-sudo useradd --create-home --shell /bin/bash agent
-sudo groupadd orch
+id agent >/dev/null 2>&1 || sudo useradd --create-home --shell /bin/bash agent
+getent group orch >/dev/null || sudo groupadd orch
 sudo usermod -aG orch agent
 sudo usermod -aG orch "$USER"
 sudo apt-get install -y -qq acl bubblewrap >/dev/null
@@ -32,13 +33,16 @@ sudo setfacl -b /home/agent /home/agent/.config /home/agent/.config/git "${start
 sudo chmod 1770 /home/agent /home/agent/.config
 # The runner image leaves its tool folders writable by everyone: a planted `node` or `gh` would run next to the token.
 sudo find /opt /usr /etc -xdev ! -type l -perm -o+w -exec chmod o-w {} +
-echo agent | sudo tee -a /etc/cron.deny /etc/at.deny >/dev/null
+for f in /etc/cron.deny /etc/at.deny; do sudo grep -qx agent "$f" 2>/dev/null || echo agent | sudo tee -a "$f" >/dev/null; done
 git config --global --add safe.directory '*'
 
 as_agent() { sudo -n -u agent -- "$@"; }
 fail() { echo "ISOLATION FAILED: $1" >&2; exit 1; }
 
 as_agent sudo -n true 2>/dev/null && fail "the agent user has sudo"
+# WSL: Windows programs run as the Windows user, and the Windows drives hold that user's files (18-autonomous-setup.md).
+compgen -G "/proc/sys/fs/binfmt_misc/WSLInterop*" >/dev/null && fail "WSL runs Windows programs: set [interop] enabled=false in /etc/wsl.conf"
+as_agent ls /mnt/c >/dev/null 2>&1 && fail "the agent user reads the Windows drive: set [automount] enabled=false in /etc/wsl.conf"
 as_agent docker ps >/dev/null 2>&1 && fail "the agent user reaches docker"
 export ORCH_PROBE_SECRET="probe-$RANDOM$RANDOM"
 sleep 60 &

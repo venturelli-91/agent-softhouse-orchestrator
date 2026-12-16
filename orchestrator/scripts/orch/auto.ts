@@ -1,6 +1,6 @@
 // `orch auto`: works through the open ideas of the inbox repo, unattended. One process, one idea at a time.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseIdea } from "../../src/auto/idea.ts";
 import { finish, ownerOf, queue, replies, RETRY_MARK, say } from "../../src/auto/inbox.ts";
@@ -173,4 +173,6 @@ export async function auto(c: Ctx) {
       if (!issue.comments.at(-1)?.body.startsWith(text)) say(inbox, issue.number, text, planned ? RETRY_MARK : undefined);
     }
   }
+  // Out of time, not out of work: the workflow starts the next run at once instead of waiting for the schedule.
+  if (Date.now() > stopAt && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "more=true\n");
 }

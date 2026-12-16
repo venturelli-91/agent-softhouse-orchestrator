@@ -6,7 +6,7 @@ permissions:
   actions: read
 jobs:
   probe:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.ORCH_RUNNER || 'ubuntu-latest' }} # self-hosted: 18-autonomous-setup.md
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
@@ -43,7 +43,7 @@ jobs:
           grep -q home "$HOME/orch-home/a" && echo more >> /srv/orch/work/apps/b && sudo -n -u agent bash -c 'echo agent >> /srv/orch/work/apps/b' && echo "state ok"
   # Needs the Claude secret; a few hundred tokens. The program the dev's shell starts looks for the token in its own environment and in /proc.
   login:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.ORCH_RUNNER || 'ubuntu-latest' }} # self-hosted: 18-autonomous-setup.md
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6

@@ -24,7 +24,7 @@ jobs:
     if: >-
       (github.event_name != 'issues' && github.event_name != 'issue_comment') ||
       (github.event.sender.login == github.repository_owner && contains(github.event.issue.labels.*.name, 'orch'))
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.ORCH_RUNNER || 'ubuntu-latest' }} # self-hosted: 18-autonomous-setup.md
     timeout-minutes: 345
     steps:
       - name: Is there anything to do?
@@ -76,12 +76,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # A machine of your own keeps the last run's files: start from the saved state, as a fresh runner does.
+          sudo rm -rf "$HOME/orch-home" /srv/orch/work
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=state&per_page=1" --jq '.artifacts[0] | select(.expired | not) | .workflow_run.id')
           [ -z "$run" ] && { echo "no state yet"; exit 0; }
           gh run download "$run" --repo "$GITHUB_REPOSITORY" --name state --dir "$RUNNER_TEMP/state"
           bash tool/orchestrator/templates/inbox/state.sh restore "$HOME/orch-home" /srv/orch/work "$RUNNER_TEMP/state"
       # Ends before the job does: a job that times out may not save the state.
       - name: Work
+        id: work
         if: steps.queue.outputs.open != '0'
         timeout-minutes: 325
         working-directory: tool/orchestrator
@@ -96,6 +99,8 @@ jobs:
           AUTO_MINUTES: "240"
           PUBLISHER: github
           MERGE_WAIT_MS: "1800000" # an existing app may have a slow CI
+          # No ticket budget and no daily cap: only the plan's usage limit stops the work.
+          TOKEN_BUDGET_TICKET: "0"
         run: |
           export ORCH_HOME="$HOME/orch-home"
           umask 007
@@ -120,3 +125,9 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=state&per_page=100" --jq '.artifacts[2:][].id' |
             while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"; done
+      # Out of time with work left: the next run starts now (it queues behind this one), not at the next schedule.
+      - name: Go on
+        if: success() && steps.work.outputs.more == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run orch.yml --repo "$GITHUB_REPOSITORY"
