@@ -201,15 +201,17 @@ test("a middle task out of turns is replaced by its smaller tasks, even after an
   assert.match(ctxs[4], /Task 4 of 4[\s\S]*three/);
 });
 
-test("out of turns with no room for more tasks, or on a revision, goes to the CEO without a split", async () => {
+test("tasks have no cap: a ticket of 12 tasks still splits again, and a revision out of turns goes to the CEO", async () => {
   knobs.override.triage = () => ({ title: "t", priority: "P2", specialty: "fullstack", clear: true, flags: FLAGS, criteria: ["c"], summary: "ok",
-    split: ["1", "2", "3", "4", "5", "6", "7", "8"] });
+    split: Array.from({ length: 12 }, (_, i) => `task ${i + 1}`) });
   knobs.override.dev = () => {
     throw new TurnLimit("dev: error_max_turns (max_turns)");
   };
+  knobs.override.planner = () => ({ split: ["task 1a", "task 1b"], summary: "ok" });
   const full = await start();
-  assert.match(String(paused(full.r)?.reason), /already has 8 tasks\. Reply with a smaller scope or raise TURNS_DEV/);
-  assert.equal(knobs.calls.filter((c) => c === "planner").length, 0);
+  assert.match(String(paused(full.r)?.reason), /even after the planner split it: task 1a/);
+  assert.equal(knobs.calls.filter((c) => c === "planner").length, 1);
+  knobs.calls = [];
 
   knobs.override.triage = undefined;
   let n = 0;
@@ -252,7 +254,7 @@ test("a diff over the review limit escalates instead of being cut, and no review
   assert.ok(!knobs.calls.includes("qa"));
 });
 
-test("the token budget grows only with verified tasks, up to a fixed ceiling", async () => {
+test("the token budget grows only with verified tasks, with no ceiling", async () => {
   const { budgetExceeded } = await import("../src/guardrails.ts");
   const u = { tokens_in: 150, tokens_out: 0, cache_read: 0, cache_create: 0, cost_usd: 0, turns: 1, ms: 1 };
   const env = { TOKEN_BUDGET_TICKET: "100" };
@@ -260,7 +262,8 @@ test("the token budget grows only with verified tasks, up to a fixed ceiling", a
   assert.equal(budgetExceeded([u], env, 1), null);
   assert.match(String(budgetExceeded([u, u, u], env, 1)), /budget exceeded \(450 > 200\)/);
   assert.match(String(budgetExceeded([u], env, -3)), /budget exceeded \(150 > 100\)/);
-  assert.match(String(budgetExceeded(Array(100).fill(u), env, 999)), /> 800\)/);
+  assert.equal(budgetExceeded(Array(100).fill(u), env, 999), null);
+  assert.match(String(budgetExceeded(Array(100).fill(u), env, 99)), /15000 > 10000\)/);
 });
 
 test("checks, metrics_url and max_error_rate are snapshotted into the record and shown in the approval", async () => {
