@@ -48,6 +48,7 @@ test("a role-specific variable satisfies the check for that role only", () => {
   preflight(repo(), env, home);
   assert.throws(() => preflight(repo(), { ...env, MODEL_QA: undefined }, home), /MODEL_QA or MODEL_DEFAULT/);
   assert.throws(() => preflight(repo('{"lessons":"pt-BR"}'), env, home), /MODEL_LESSONS or MODEL_DEFAULT/);
+  assert.throws(() => preflight(repo('{"specs":true}'), env, home), /MODEL_SPEC or MODEL_DEFAULT/);
 });
 
 test("a publisher the env ceiling does not allow fails in preflight", () => {

@@ -146,6 +146,8 @@ export const RepoConfig = z.strictObject({
     .default([]),
   // Language of the study notes written to lessons/*.txt on each ticket (e.g. "pt-BR"); empty writes none.
   lessons: z.string().regex(/^([a-z]{2}(-[A-Z]{2})?)?$/, "lessons must be a language code such as pt-BR").default(""),
+  // A technical spec before the dev of each ticket, committed as docs/specs/<NN>-<title>.md.
+  specs: z.boolean().default(false),
 });
 export type RepoConfig = z.infer<typeof RepoConfig>;
 

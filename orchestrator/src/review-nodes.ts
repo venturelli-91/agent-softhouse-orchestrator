@@ -7,6 +7,7 @@ import { pathFlags } from "./path-flags.ts";
 import { riskRules } from "./risk-rules.ts";
 import { NodeFailure, runAgent } from "./run-agent.ts";
 import { UI_SPECIALTIES } from "./specialties.ts";
+import { specBlock } from "./spec-node.ts";
 import { cap, isCritical, summary, type T } from "./ticket.ts";
 
 export const ReviewOutput = z.object({
@@ -71,6 +72,7 @@ function reviewStep(name: "reviewer" | "design" | "qa", files: (t: T) => string[
         "`explanation`: what changed and why, in plain language a non-programmer follows, up to 6 lines.",
         "`caveats`: only when approving, points that do not block this delivery but deserve a later ticket, one per item; each becomes a backlog item.",
         ...(name === "design" ? [] : riskRules(t.flags)),
+        ...specBlock(t, name),
         ...(name === "reviewer" ? rulesBlock(t) : []),
         ...(name === "qa" ? criteriaMap(t) : []),
         `Diff:\n${diff(t)}`,

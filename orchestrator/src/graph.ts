@@ -19,6 +19,7 @@ import { deploy, deployTicket, mergeNode, publishNode, verifyDeployNode } from "
 import { lessonsNode } from "./lessons.ts";
 import { load } from "./load.ts";
 import { secrets } from "./gitleaks.ts";
+import { specDocNode, specNode } from "./spec-node.ts";
 import { webcheck } from "./webcheck.ts";
 import { Brief, briefMarkdown, Ticket, type T } from "./ticket.ts";
 
@@ -29,18 +30,22 @@ const route = (ok: string, node: string) => (t: T) =>
   t.status === ok ? node : t.status === "dev_failed" && t.revisions < MAX_REVISIONS ? "dev" : "ceo_approval";
 const afterReview = (t: T) => (t.status === "design" ? "design" : route("qa", "qa")(t));
 // Adopted changes are already written: an ambiguous triage has nothing left to plan. An incident has no time for questions.
+// Adopted changes and incidents go straight to the dev: the code exists, or there is no time for a spec.
+const toWork = (t: T) => (t.specs && !t.adopt_tree && !t.incident ? "spec" : "dev");
 const afterTriage = (t: T) =>
-  t.status === "dev" || (t.adopt_tree && t.status === "ambiguous")
+  t.adopt_tree && t.status === "ambiguous"
     ? "dev"
-    : t.status === "ambiguous"
+    : t.status === "dev"
+      ? toWork(t)
+      : t.status === "ambiguous"
       ? t.incident
         ? "planner"
         : "discovery"
       : "ceo_approval";
 
-const toDev = ["dev_failed", "reverify"];
+const toDev = ["dev_failed", "reverify", "dev"];
 const afterCeo = (t: T) =>
-  t.status === "retry" ? t.failed_node : toDev.includes(t.status) ? "dev" : t.status === "rediscover" ? "discovery" : t.status === "approved" ? "merge_pr" : t.status === "promoting" ? "deploy" : END;
+  t.status === "retry" ? t.failed_node : toDev.includes(t.status) ? "dev" : t.status === "rediscover" ? "discovery" : t.status === "respec" ? "spec" : t.status === "approved" ? "merge_pr" : t.status === "promoting" ? "deploy" : END;
 // A rebase that broke the suite goes back to the dev; a conflict, a new approval or anything else goes to the CEO.
 const afterMerge = (t: T) => (t.status === "approved" ? "deploy" : t.status === "dev_failed" && t.revisions < MAX_REVISIONS ? "dev" : "ceo_approval");
 
@@ -49,6 +54,8 @@ export function buildGraph(checkpointer = new MemorySaver()) {
     .addNode("triage", triage)
     .addNode("discovery", discovery)
     .addNode("planner", planner)
+    .addNode("spec", specNode)
+    .addNode("spec_doc", specDocNode)
     .addNode("dev", dev)
     .addNode("reviewer", reviewer)
     .addNode("design", design)
@@ -64,10 +71,12 @@ export function buildGraph(checkpointer = new MemorySaver()) {
     .addNode("verify_deploy", verifyDeployNode)
     .addNode("docs_pre", projectDocsNode)
     .addEdge(START, "triage")
-    .addConditionalEdges("triage", afterTriage, ["dev", "discovery", "planner", "ceo_approval"])
+    .addConditionalEdges("triage", afterTriage, ["spec", "dev", "discovery", "planner", "ceo_approval"])
     .addConditionalEdges("discovery", (t: T) => (t.status === "planned_input" ? "planner" : "ceo_approval"), ["planner", "ceo_approval"])
-    .addConditionalEdges("planner", route("dev", "dev"), ["dev", "ceo_approval"])
-    .addConditionalEdges("dev", (t: T) => (t.status === "dev_next" ? "dev" : route("review", "docs_pre")(t)), ["docs_pre", "dev", "ceo_approval"])
+    .addConditionalEdges("planner", (t: T) => (t.status === "dev" ? toWork(t) : "ceo_approval"), ["spec", "dev", "ceo_approval"])
+    .addConditionalEdges("spec", route("dev", "dev"), ["dev", "ceo_approval"])
+    .addConditionalEdges("dev", (t: T) => (t.status === "dev_next" ? "dev" : route("review", "spec_doc")(t)), ["spec_doc", "dev", "ceo_approval"])
+    .addEdge("spec_doc", "docs_pre")
     .addEdge("docs_pre", "secrets")
     .addConditionalEdges("secrets", route("review", "reviewer"), ["reviewer", "dev", "ceo_approval"])
     .addConditionalEdges("reviewer", afterReview, ["design", "qa", "dev", "ceo_approval"])
@@ -77,7 +86,7 @@ export function buildGraph(checkpointer = new MemorySaver()) {
     .addConditionalEdges("load", route("publish", "lessons"), ["lessons", "dev", "ceo_approval"])
     .addEdge("lessons", "publish")
     .addConditionalEdges("publish", route("approval", "ceo_approval"), ["ceo_approval", "dev"])
-    .addConditionalEdges("ceo_approval", afterCeo, ["triage", "discovery", "planner", "dev", "secrets", "reviewer", "design", "qa", "webcheck", "load", "publish", "deploy", "merge_pr", END])
+    .addConditionalEdges("ceo_approval", afterCeo, ["triage", "discovery", "planner", "spec", "dev", "secrets", "reviewer", "design", "qa", "webcheck", "load", "publish", "deploy", "merge_pr", END])
     .addConditionalEdges("merge_pr", afterMerge, ["deploy", "dev", "ceo_approval"])
     .addConditionalEdges("deploy", (t: T) => (["deployed", "simulated_deploy"].includes(t.status) ? "verify_deploy" : t.status === "escalated" ? "ceo_approval" : END), ["verify_deploy", "ceo_approval", END])
     .addConditionalEdges("verify_deploy", (t: T) => (t.status === "promote" ? "ceo_approval" : END), ["ceo_approval", END])
@@ -118,7 +127,7 @@ export function createWorktree(repo: string, id: string, dir: string, home?: str
   if (activeTickets(repo) >= MAX_ACTIVE_TICKETS) throw new Error(`limit of ${MAX_ACTIVE_TICKETS} active tickets reached`);
   const base_branch = sh(repo, "rev-parse", "--abbrev-ref", "HEAD");
   const base = sh(repo, "rev-parse", "HEAD");
-  const { test, merge, publisher, push_remote, base_repo, disclosure, deploy, install: alias, setup: extra, env, specialties, stack, webcheck, load, project_docs, lessons: lessons_in } =
+  const { test, merge, publisher, push_remote, base_repo, disclosure, deploy, install: alias, setup: extra, env, specialties, stack, webcheck, load, project_docs, lessons: lessons_in, specs } =
     loadRepoConfig(repo, base, home);
   const setup = [...new Set([...(alias ? [DEFAULT_INSTALL] : []), ...extra])];
   const install = setup.includes(DEFAULT_INSTALL);
@@ -155,6 +164,7 @@ export function createWorktree(repo: string, id: string, dir: string, home?: str
     specialties,
     project_docs,
     lessons_in,
+    specs,
     ...(deploy ? { deploy_target: "command" } : {}),
   };
 }

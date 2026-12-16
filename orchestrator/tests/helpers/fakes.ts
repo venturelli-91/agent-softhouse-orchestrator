@@ -15,6 +15,10 @@ export const withOwnerLinks = (req: Req<unknown>, links = CRITERIA_TESTS) => [
   ...[...req.context.matchAll(/^- (Owner instruction: .*)$/gm)].map((m) => ({ criterion: m[1], test: "manual: checked by hand in the fake" })),
 ];
 
+// A spec test is linked to the file and name the spec gave it, like a dev that wrote it.
+export const specLinks = (req: Req<unknown>) =>
+  [...req.context.matchAll(/^- (Spec test: (\S+::[^,]+), proving .*)$/gm)].map((m) => ({ criterion: m[1], test: m[2] }));
+
 export const FLAGS = { touches_security: false, touches_performance: false, touches_ai: false, touches_schema: false, touches_public_api: false,
   touches_permissions: false, touches_external_integration: false, touches_cost: false,
   touches_shared_write: false, touches_multi_step: false };
@@ -29,7 +33,11 @@ export const defaults: Behavior = {
   triage: () => ({ title: "t", priority: "P2", specialty: "frontend", clear: true, flags: FLAGS, criteria: ["button says Submit order"], summary: "ok" }),
   discovery: () => ({ problem: "the problem", assumptions: [], questions: [], ready: true, briefing: {} }),
   planner: (req) => defaults.triage!(req),
-  dev: (req) => (commit(req.cwd, "agent-dev"), { summary: "ok", brief: BRIEF, criteria_tests: withOwnerLinks(req) }),
+  dev: (req) => (commit(req.cwd, "agent-dev"), { summary: "ok", brief: BRIEF, criteria_tests: [...withOwnerLinks(req), ...specLinks(req)] }),
+  spec: () => ({
+    title: "Rename the checkout button", goal: "The button names its action", why_now: "Buyers hesitate", files: [{ path: "checkout.html", change: "new label" }],
+    tests: [{ file: "test/checkout.test.js", name: "checkout button", proves: "the label is Submit order", fails_without: "the label stays Buy" }],
+  }),
   reviewer: () => ({ verdict: "approved", comments: "", summary: "ok" }),
   design: () => ({ verdict: "approved", comments: "", summary: "ok" }),
   qa: () => ({ verdict: "approved", comments: "", summary: "ok" }),

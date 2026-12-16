@@ -16,19 +16,22 @@ export const die = (msg: string): never => {
 };
 
 type Pending = {
-  type: "approval" | "escalation" | "no_change" | "host_review" | "discovery" | "promote";
+  type: "approval" | "escalation" | "no_change" | "host_review" | "discovery" | "promote" | "spec";
   reason?: string | null;
   title: string;
   summary?: string;
   problem?: string;
   questions?: { question: string; default: string }[];
+  decisions?: { title: string; decision: string; risky: boolean }[];
 };
 
 // A discovery pause lists its questions numbered, so the CEO can answer "1: ... 2: ..." from the notification alone.
 export const pendingDetail = (p: Pending) =>
   p.type === "discovery"
     ? [p.problem, ...(p.questions ?? []).map((q, i) => `${i + 1}. ${q.question} (default: ${q.default})`)].join("\n")
-    : (p.reason ?? p.summary);
+    : p.type === "spec"
+      ? (p.decisions ?? []).map((d) => `- ${d.title}: ${d.decision}${d.risky ? " (risky)" : ""}`).join("\n") || (p.summary ?? "")
+      : (p.reason ?? p.summary);
 
 export function makeCtx(argv: string[], host: string) {
   const [cmd, ...rest] = argv;
@@ -74,6 +77,7 @@ export function makeCtx(argv: string[], host: string) {
         host_review: `orch approve ${id} (allow these versions of the host files)  |  orch request-changes ${id} "<what to change>"  |  orch reject ${id}`,
         discovery: `orch approve ${id} "1: ... 2: ..."  |  orch approve ${id} (accept every default)  |  orch reject ${id} (close)`,
         promote: `orch approve ${id} (deploy to production)  |  orch reject ${id} (stay on staging)`,
+        spec: `orch approve ${id} (follow the spec)  |  orch approve ${id} "<what to change in it>"  |  orch reject ${id} (close)`,
       }[pending.type];
       await notify(`${id} waiting for you (${pending.type}): ${pending.title}\n${pendingDetail(pending)}\n${next}`);
     } else {
