@@ -12,7 +12,7 @@ import { runAgent, TurnLimit } from "./run-agent.ts";
 import { Brief, cap, CriterionTest, DEV_FILE, isCritical, summary, type T } from "./ticket.ts";
 
 export const RAN_OUT = "the dev ran out of turns";
-export const NARROW = "Reply with a smaller scope or raise TURNS_DEV";
+export const NARROW = "Reply with a smaller scope";
 
 const DevOutput = z.object({ summary, brief: Brief, no_change: z.string().optional(), criteria_tests: z.array(CriterionTest).default([]) });
 

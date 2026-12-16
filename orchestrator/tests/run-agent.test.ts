@@ -63,6 +63,10 @@ test("model, effort and turns come only from the environment; per-role override"
   assert.throws(() => claudeArgs({ role: "dev", schema }, "sys", {}), /missing env/);
 });
 
+test("turns 0 means no turn limit", () => {
+  assert.ok(!claudeArgs({ role: "dev", schema }, "sys", { ...env, TURNS_DEV: "0" }).includes("--max-turns"));
+});
+
 test("a critical ticket uses MODEL_CRITICAL, but a per-role override still wins", () => {
   const e = { ...env, MODEL_CRITICAL: "m-opus" };
   assert.equal(arg(claudeArgs({ role: "dev", schema, critical: true }, "sys", e), "--model"), "m-opus");

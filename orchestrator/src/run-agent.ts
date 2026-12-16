@@ -78,14 +78,15 @@ export function loadPrompt(files: string[], dir = process.env.AGENTS_DIR): strin
 // The CLI does not know the draft 2020-12 that zod declares in $schema.
 const jsonSchema = (s: z.ZodType) => ({ ...z.toJSONSchema(s), $schema: undefined });
 
-// --max-turns counts the StructuredOutput turn of --json-schema, hence the +1.
+// --max-turns counts the StructuredOutput turn of --json-schema, hence the +1. TURNS 0 = no turn limit.
 // No --bare (it ignores the subscription login); the context is trimmed by the other flags.
 export function claudeArgs(req: Pick<Req<unknown>, "role" | "schema" | "test" | "base" | "critical">, system: string, env = process.env): string[] {
+  const turns = Number(readEnv("TURNS", req.role, env));
   return [
     "-p",
     "--model", readEnv("MODEL", req.role, env, req.critical),
     "--effort", readEnv("EFFORT", req.role, env),
-    "--max-turns", String(Number(readEnv("TURNS", req.role, env)) + 1),
+    ...(turns ? ["--max-turns", String(turns + 1)] : []),
     "--system-prompt", system,
     "--output-format", "json",
     "--json-schema", JSON.stringify(jsonSchema(req.schema as z.ZodType)),
@@ -123,7 +124,8 @@ const claudeSubscription: Executor = {
       let err = "";
       p.stdout.on("data", (d) => (out += d));
       p.stderr.on("data", (d) => (err += d));
-      p.on("error", (e) => fail(new NodeFailure(`${req.role}: ${e.name === "AbortError" ? "timeout" : e.message}`)));
+      // A timeout is the work outgrowing one session, like max_turns: the dev hands the rest to the planner.
+      p.on("error", (e) => fail(e.name === "AbortError" ? new TurnLimit(`${req.role}: timeout`) : new NodeFailure(`${req.role}: ${e.message}`)));
       p.on("close", (code) => (out ? ok(out) : fail(new NodeFailure(`${req.role}: exit ${code}: ${err.slice(0, 300)}`))));
       p.stdin.end(req.context);
     });

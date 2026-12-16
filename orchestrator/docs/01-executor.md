@@ -49,7 +49,8 @@ Deliberately discarded:
 - `z.toJSONSchema` emits a draft 2020-12 `$schema` and the CLI rejects it
   (`no schema with key or ref ...2020-12/schema`). The `$schema` is removed.
 - `--json-schema` consumes 1 turn (the `StructuredOutput` tool). Hence
-  `--max-turns = TURNS_<ROLE> + 1`.
+  `--max-turns = TURNS_<ROLE> + 1`. `TURNS_<ROLE>=0` sends no `--max-turns` (no limit; `.env.example` sets
+  `TURNS_DEFAULT=0`). The 10-minute node timeout still stops a run; the dev treats it like `max_turns`.
 - `ANTHROPIC_*` is not "removed": the subprocess env is a **whitelist** (`PATH`,
   `USERPROFILE`, `APPDATA`, ...), so nothing outside it reaches `claude`. The
   subscription login is still findable via `USERPROFILE`/`APPDATA`. The one exception is a role routed to DeepSeek
