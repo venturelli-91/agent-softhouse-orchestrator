@@ -6,7 +6,7 @@ permissions:
   actions: read
 jobs:
   probe:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.ORCH_RUNNER || 'ubuntu-latest' }} # self-hosted: 18-autonomous-setup.md
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
@@ -21,7 +21,7 @@ jobs:
           npm install --global --silent "@anthropic-ai/claude-code@$(grep -oP 'CLAUDE_CODE_VERSION: "\K[^"]+' .github/workflows/orch.yml)"
           sudo -n -u agent -- env -u XDG_CONFIG_HOME "PATH=$PATH" HOME=/home/agent claude --version
       - name: A new login shell picks up the group
-        run: sudo -n -u "$USER" -g orch bash -c 'umask 007; mkdir /srv/orch/x && git -C /srv/orch/x init -q && sudo -n -u agent touch /srv/orch/x/from-agent && rm -rf /srv/orch/x && echo shared ok'
+        run: sudo -n -u "$USER" -g orch bash -c 'umask 007; rm -rf /srv/orch/x; mkdir /srv/orch/x && git -C /srv/orch/x init -q && sudo -n -u agent touch /srv/orch/x/from-agent && rm -rf /srv/orch/x && echo shared ok'
       - name: State to carry
         run: |
           mkdir -p "$HOME/orch-home" && echo home > "$HOME/orch-home/a"
@@ -43,7 +43,7 @@ jobs:
           grep -q home "$HOME/orch-home/a" && echo more >> /srv/orch/work/apps/b && sudo -n -u agent bash -c 'echo agent >> /srv/orch/work/apps/b' && echo "state ok"
   # Needs the Claude secret; a few hundred tokens. The program the dev's shell starts looks for the token in its own environment and in /proc.
   login:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.ORCH_RUNNER || 'ubuntu-latest' }} # self-hosted: 18-autonomous-setup.md
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
@@ -60,7 +60,7 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
           [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || { echo "::error::missing secret CLAUDE_CODE_OAUTH_TOKEN"; exit 1; }
-          umask 007; mkdir /srv/orch/login; cd /srv/orch/login
+          umask 007; rm -rf /srv/orch/login; mkdir /srv/orch/login; cd /srv/orch/login
           cat > look.mjs <<'JS'
           import { readdirSync, readFileSync, writeFileSync } from "node:fs";
           let all = JSON.stringify(process.env);

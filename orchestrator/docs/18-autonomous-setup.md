@@ -57,8 +57,43 @@ Store it as `ORCH_GITHUB_TOKEN` in the inbox repo: Settings > Secrets and variab
 
 Each name in `env` must also be a secret of the inbox repo and a line under `env:` of the **Work** step in `orch.yml`. Without `deploy`, a delivery ends at the merge. An app already linked to a host that deploys on push to `main` needs nothing here, and it counts as live.
 
+## 5. Your own computer (optional: no Actions minutes)
+
+A self-hosted runner does the work on your machine: GitHub counts no minutes. On Windows it runs in a WSL distro used for nothing else.
+
+1. In PowerShell: `wsl --install -d Ubuntu-24.04`, and create a user. In `%UserProfile%\.wslconfig`, `[wsl2]` `vmIdleTimeout=-1` and `[general]`
+   `instanceIdleTimeout=-1` keep it running; the PC must not sleep.
+2. In Ubuntu, `/etc/wsl.conf` cuts it off from Windows (the job stops otherwise): agent code could read the Windows drives and run Windows programs as you.
+
+   ```ini
+   [boot]
+   systemd=true
+   [automount]
+   enabled=false
+   [interop]
+   enabled=false
+   appendWindowsPath=false
+   ```
+
+   Then `wsl --shutdown` in PowerShell, and open Ubuntu again.
+3. In Ubuntu:
+
+   ```bash
+   echo "$USER ALL=(ALL) NOPASSWD:ALL" | sudo tee /etc/sudoers.d/runner
+   sudo apt-get update && sudo apt-get install -y git curl gh
+   sudo mkdir -p /opt/hostedtoolcache && sudo chown "$USER" /opt/hostedtoolcache
+   ```
+
+   Node lives there, outside your home, which the agent user cannot enter.
+4. Inbox repo > Settings > Actions > Runners > New self-hosted runner > Linux x64: run its commands, then
+   `printf 'RUNNER_TOOL_CACHE=/opt/hostedtoolcache\nAGENT_TOOLSDIRECTORY=/opt/hostedtoolcache\n' >> .env` and
+   `sudo ./svc.sh install && sudo ./svc.sh start`.
+5. `gh variable set ORCH_RUNNER --body self-hosted --repo <you>/orch-inbox`, then run **probe**: it must end with `isolation ok`.
+   Without the variable, the jobs go back to GitHub's runners.
+
 ## Limits
 
-- A job lasts at most 6 hours. No new ticket starts after 4, and the next run continues.
-- Private repositories spend the free Actions minutes of your account (2,000 a month on the free plan when this was written). A check runs every 6 hours: one minute with no open idea, about four while an idea waits for you (about 480 a month if one always does).
+- A job lasts at most 6 hours. After 4 it stops at the next step and, with work left, starts the next run at once:
+  the work goes on with no gap until the plan's usage limit, and the schedule picks it up again after that.
+- On GitHub's runners, private repositories spend the free Actions minutes of your account (2,000 a month on the free plan when this was written). Work with no pause runs back to back, so one long idea can use about 720 minutes a day, past the free minutes in 3 days. A check runs every 6 hours: one minute with no open idea, about four while an idea waits for you (about 480 a month if one always does).
 - `TOKEN_BUDGET_TICKET` and `TOKEN_CAP_DAILY` come from `.env.example`; override them under `env:` of the **Work** step.

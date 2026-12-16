@@ -33,7 +33,6 @@ export type Deps = {
 };
 export type Outcome = "done" | "waiting" | "later";
 
-const MAX_STEPS = 20; // pauses one ticket may go through in a run, then the run ends and the next one continues
 const prOf = (t: T) => t.evidence.find((e) => e.startsWith("pr:") && e !== "pr:none")?.slice(3) ?? "";
 const bullets = (items: string[]) => items.map((i) => `- ${i}`).join("\n");
 
@@ -191,8 +190,8 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
     }
 
     for (let step = 0; !DONE.includes(cur.ticket.status); step++) {
-      // The next scheduled run goes on from here: a long ticket is not a reason to wait for the owner.
-      if (step >= MAX_STEPS) return "later";
+      // Only the run's time ends it, and the next run goes on from here: a long ticket is not a reason to wait for the owner.
+      if (d.late()) return "later";
       // The owner answered an error, not the pause the ticket may be at now: that pause is judged and shown on its own.
       if (state.held && state.held !== cur.pending?.type) {
         if (!reply) return "waiting";

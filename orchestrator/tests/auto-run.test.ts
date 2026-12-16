@@ -78,9 +78,10 @@ test("the owner's text reaches the dev as an instruction, and one answer is used
 
 test("a node error is retried every time; a run that keeps failing ends and the next run goes on", async () => {
   const boom = { type: "escalation", status: "escalated", failed_node: "qa", reason: "qa: timeout" };
-  const w = world({ "I7-1": Array.from({ length: 30 }, () => boom) });
+  let calls = 0;
+  const w = world({ "I7-1": Array.from({ length: 60 }, () => boom) }, { late: () => ++calls > 40 });
   assert.equal(await conduct(issue, null, none, w.deps), "later");
-  assert.deepEqual(answers(w.calls), Array.from({ length: 20 }, () => "retry"));
+  assert.ok(answers(w.calls).length > 20 && answers(w.calls).every((a) => a === "retry"));
   assert.equal(w.state().held, "");
 });
 
@@ -251,7 +252,8 @@ test("an instruction is not given as a discovery answer, and a cancel does not l
 });
 
 test("a graph that never stops asking ends the run without waiting for the owner", async () => {
-  const w = world({ "I7-1": Array.from({ length: 40 }, () => ({ type: "host_review" })) });
+  let calls = 0;
+  const w = world({ "I7-1": Array.from({ length: 40 }, () => ({ type: "host_review" })) }, { late: () => ++calls > 30 });
   assert.equal(await conduct(issue, null, none, w.deps), "later");
 });
 
