@@ -2,6 +2,7 @@ name: ci
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths: ["orchestrator/**", ".claude/**", ".github/workflows/ci.yml"]
   pull_request:
     paths: ["orchestrator/**", ".claude/**", ".github/workflows/ci.yml"]
@@ -15,7 +16,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # Windows only after the merge: it is the slowest job and guards the owner's local runs, not the cloud runner.
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
