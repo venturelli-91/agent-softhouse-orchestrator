@@ -180,6 +180,48 @@ test("a task the planner already split that runs out of turns again goes to the 
   assert.equal(n, 2);
 });
 
+test("a middle task out of turns is replaced by its smaller tasks, even after an earlier task needed a fix", async () => {
+  knobs.override.triage = () => ({ title: "t", priority: "P2", specialty: "fullstack", clear: true, flags: FLAGS, criteria: ["button says Submit order"],
+    summary: "ok", split: ["one", "two", "three"] });
+  const ctxs: string[] = [];
+  let n = 0;
+  knobs.override.dev = (req) => {
+    n++;
+    if (n === 3) throw new TurnLimit("dev: error_max_turns (max_turns)");
+    ctxs.push(req.context);
+    if (n > 1) commit(req.cwd, "agent-dev");
+    return { summary: "ok", brief: BRIEF, criteria_tests: n < 6 ? [] : [{ criterion: "button says Submit order", test: "test/checkout.test.js::checkout button" }] };
+  };
+  const planned: string[] = [];
+  knobs.override.planner = (req) => (planned.push(req.context), { split: ["two-a", "two-b"], summary: "ok" });
+  const g = await start();
+  assert.equal(paused(g.r)?.type, "approval");
+  assert.match(planned[0], /task 2 of 3: two/);
+  assert.match(ctxs[2], /Task 2 of 4[\s\S]*two-a[\s\S]*Already committed[\s\S]*1\. one[\s\S]*Later tasks[\s\S]*3\. two-b[\s\S]*4\. three/);
+  assert.match(ctxs[4], /Task 4 of 4[\s\S]*three/);
+});
+
+test("out of turns with no room for more tasks, or on a revision, goes to the CEO without a split", async () => {
+  knobs.override.triage = () => ({ title: "t", priority: "P2", specialty: "fullstack", clear: true, flags: FLAGS, criteria: ["c"], summary: "ok",
+    split: ["1", "2", "3", "4", "5", "6", "7", "8"] });
+  knobs.override.dev = () => {
+    throw new TurnLimit("dev: error_max_turns (max_turns)");
+  };
+  const full = await start();
+  assert.match(String(paused(full.r)?.reason), /already has 8 tasks\. Reply with a smaller scope or raise TURNS_DEV/);
+  assert.equal(knobs.calls.filter((c) => c === "planner").length, 0);
+
+  knobs.override.triage = undefined;
+  let n = 0;
+  knobs.override.dev = () => {
+    if (++n === 2) throw new TurnLimit("dev: error_max_turns (max_turns)");
+    return { summary: "ok", brief: BRIEF };
+  };
+  const revision = await start("T-2");
+  assert.match(String(paused(revision.r)?.reason), /ran out of turns on a revision or on adopted code\. Reply with a smaller scope/);
+  assert.equal(knobs.calls.filter((c) => c === "planner").length, 0);
+});
+
 test("the split rule sizes each task by the dev's turns", async () => {
   const { splitRule } = await import("../src/graph.ts");
   const before = process.env.TURNS_DEV;

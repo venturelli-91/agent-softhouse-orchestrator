@@ -2,7 +2,7 @@ import { z } from "zod";
 import { SPECIALTIES, type Specialty } from "./specialties.ts";
 import { briefingMarkdown, cap, Criterion, DiscoveryOutput, FlagsSchema, isCritical, ownerCriteria, summary, type T } from "./ticket.ts";
 import { devTurns } from "./agent-env.ts";
-import { RAN_OUT } from "./dev-node.ts";
+import { NARROW, RAN_OUT } from "./dev-node.ts";
 import { context, escalate, guarded, log, sh, ticketData } from "./graph-kit.ts";
 import { RISK_GUIDE } from "./risk-rules.ts";
 import { runAgent } from "./run-agent.ts";
@@ -88,7 +88,7 @@ export const discovery = guarded("discovery", async (t) => {
 // seeing what is already committed or written. Earlier and later tasks stay as they were.
 export const resplit = guarded("resplit", async (t) => {
   const room = MAX_TASKS - Math.max(t.tasks.length - 1, 0);
-  if (room < 2) return escalate(t, "resplit", `${RAN_OUT} and the ticket already has ${t.tasks.length} tasks: reply with a smaller scope or raise TURNS_DEV`);
+  if (room < 2) return escalate(t, "resplit", `${RAN_OUT} and the ticket already has ${t.tasks.length} tasks. ${NARROW}`);
   const current = t.tasks[t.task_done];
   const range = `${t.base}..HEAD`;
   const { output, usage } = await runAgent({

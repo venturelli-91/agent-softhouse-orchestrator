@@ -12,6 +12,7 @@ import { runAgent, TurnLimit } from "./run-agent.ts";
 import { Brief, cap, CriterionTest, DEV_FILE, isCritical, summary, type T } from "./ticket.ts";
 
 export const RAN_OUT = "the dev ran out of turns";
+export const NARROW = "Reply with a smaller scope or raise TURNS_DEV";
 
 const DevOutput = z.object({ summary, brief: Brief, no_change: z.string().optional(), criteria_tests: z.array(CriterionTest).default([]) });
 
@@ -100,12 +101,19 @@ export const taskBlock = (t: Pick<T, "tasks" | "task_done">) => {
   ];
 };
 
+// First pass of the current task: no dev run yet, or the last one committed the previous task or handed the rest to the planner.
+// `revisions` counts the whole ticket, so a task after one that needed a fix is still on its first pass.
+const firstPass = (t: T) => {
+  const last = t.history.filter((h) => h.node === "dev").at(-1)?.result;
+  return !last || /^task \d+\/\d+ committed$/.test(last) || last.startsWith(RAN_OUT);
+};
+
 // Out of turns on the first pass: the planner splits what is left instead of running the same work again.
 // A task the planner already split, a revision or adopted code still goes to the CEO.
 const outOfTurns = (t: T, e: TurnLimit): Partial<T> => {
   const task = t.tasks[t.task_done] ?? "";
-  if (t.adopt_tree || t.revisions) return escalate(t, "dev", e.message, e.usage);
-  if (t.split_tasks.includes(task)) return escalate(t, "dev", `${RAN_OUT}, even after the planner split it: ${task}. Reply with a smaller scope or raise TURNS_DEV`, e.usage);
+  if (t.adopt_tree || !firstPass(t)) return escalate(t, "dev", `${RAN_OUT} on a revision or on adopted code. ${NARROW}`, e.usage);
+  if (t.split_tasks.includes(task)) return escalate(t, "dev", `${RAN_OUT}, even after the planner split it: ${task}. ${NARROW}`, e.usage);
   return { status: "resplit", history: log(t, "dev", `${RAN_OUT}: the planner splits the rest`, e.usage) };
 };
 
