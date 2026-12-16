@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { devTurns } from "./agent-env.ts";
 import { agentUser } from "./agent-user.ts";
 import { MAX_FILE_LINES, MAX_LINE_COLS, verifyTicket } from "./guardrails.ts";
 import { CRITERIA_GAP, UNTESTED } from "./evidence.ts";
@@ -7,8 +8,10 @@ import { skipAlerts } from "./test-report.ts";
 import { context, escalate, guarded, log, rulesBlock, sh, ticketData } from "./graph-kit.ts";
 import { riskRules } from "./risk-rules.ts";
 import { specBlock } from "./spec-node.ts";
-import { runAgent } from "./run-agent.ts";
+import { runAgent, TurnLimit } from "./run-agent.ts";
 import { Brief, cap, CriterionTest, DEV_FILE, isCritical, summary, type T } from "./ticket.ts";
+
+export const RAN_OUT = "the dev ran out of turns";
 
 const DevOutput = z.object({ summary, brief: Brief, no_change: z.string().optional(), criteria_tests: z.array(CriterionTest).default([]) });
 
@@ -97,12 +100,21 @@ export const taskBlock = (t: Pick<T, "tasks" | "task_done">) => {
   ];
 };
 
+// Out of turns on the first pass: the planner splits what is left instead of running the same work again.
+// A task the planner already split, a revision or adopted code still goes to the CEO.
+const outOfTurns = (t: T, e: TurnLimit): Partial<T> => {
+  const task = t.tasks[t.task_done] ?? "";
+  if (t.adopt_tree || t.revisions) return escalate(t, "dev", e.message, e.usage);
+  if (t.split_tasks.includes(task)) return escalate(t, "dev", `${RAN_OUT}, even after the planner split it: ${task}. Reply with a smaller scope or raise TURNS_DEV`, e.usage);
+  return { status: "resplit", history: log(t, "dev", `${RAN_OUT}: the planner splits the rest`, e.usage) };
+};
+
 export const dev = guarded("dev", async (t) => {
   const before = sh(t.worktree, "rev-parse", "HEAD");
   // The CEO approved the host files of this commit: only the verification runs again (host_review sets brief before it pauses).
   const reverify = t.status === "reverify";
   const porcelain = sh(t.worktree, "status", "--porcelain", "--untracked-files=all");
-  const { output, usage } = reverify ? { output: { summary: t.summary, brief: t.brief!, no_change: undefined, criteria_tests: t.criteria_tests }, usage: undefined } : await runAgent({
+  const result = reverify ? { output: { summary: t.summary, brief: t.brief!, no_change: undefined, criteria_tests: t.criteria_tests }, usage: undefined } : await runAgent({
     role: "dev",
     files: [DEV_FILE[t.specialty]],
     cwd: t.worktree,
@@ -112,7 +124,7 @@ export const dev = guarded("dev", async (t) => {
       ? context(ticketData(t), ADOPT_RULES, ...committedWork(t), `Uncommitted:\n${porcelain.split("\n").slice(0, 80).join("\n")}`, ...rulesBlock(t))
       : context(
           ticketData(t),
-          devRules(t.test, Number(process.env.TURNS_DEV ?? process.env.TURNS_DEFAULT) || undefined),
+          devRules(t.test, devTurns()),
           ...riskRules(t.flags),
           ...specBlock(t, "dev"),
           ...taskBlock(t),
@@ -122,7 +134,12 @@ export const dev = guarded("dev", async (t) => {
         ),
     test: t.test,
     base: t.base,
+  }).catch((e) => {
+    if (e instanceof TurnLimit) return e;
+    throw e;
   });
+  if (result instanceof TurnLimit) return outOfTurns(t, result);
+  const { output, usage } = result;
   if (t.adopt_tree && !sh(t.worktree, "status", "--porcelain", "--untracked-files=all") && sh(t.worktree, "rev-parse", "HEAD^{tree}") !== t.adopt_tree)
     return escalate(t, "dev", "the commits changed the adopted content: compare the ticket branch with what you had in the working tree", usage);
   // Earlier tasks of a split ticket do not have to cover the criteria yet; the last one covers them all.

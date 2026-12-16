@@ -165,7 +165,7 @@ test("an API error is transient and retried; a usage limit or a turn limit is no
   const kind = (o: unknown) => { try { parseOutput("dev", JSON.stringify(o), schema, 1); } catch (e) { return (e as Error).constructor.name; } };
   assert.equal(kind({ ...ok, is_error: true, terminal_reason: "api_error" }), "TransientFailure");
   assert.equal(kind({ ...ok, is_error: true, terminal_reason: "api_error", result: "You've hit your 5-hour limit" }), "NodeFailure");
-  assert.equal(kind({ ...ok, subtype: "error_max_turns", terminal_reason: "max_turns" }), "NodeFailure");
+  assert.equal(kind({ ...ok, subtype: "error_max_turns", terminal_reason: "max_turns" }), "TurnLimit");
 
   let tries = 0;
   const flaky = async () => { if (++tries < 3) throw new TransientFailure("busy"); return "done"; };

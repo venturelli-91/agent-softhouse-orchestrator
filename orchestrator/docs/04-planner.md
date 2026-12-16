@@ -18,6 +18,20 @@ never asks.
   model/effort inherit `*_DEFAULT`.
 - Rounds of questions are capped in `discovery` (2 pauses), not here.
 
+## Size: split up front, split again when the dev runs out of turns
+
+- Triage and planner fill `split` with at most 8 ordered tasks. The rule names the dev's turn
+  budget (`TURNS_DEV`), so each task is sized to one dev session: about one test and one route,
+  table or screen.
+- When the dev uses every turn on its first pass (`max_turns`), the ticket does not go to the CEO.
+  The `resplit` node (planner role, tech-lead prompt) sees the commits and the uncommitted work,
+  and splits only what is left of the current task (or of the whole ticket, if it had no tasks)
+  into 2 or more smaller tasks. Earlier and later tasks stay the same, and the total stays at 8 or fewer.
+- The CEO is asked only when that is not enough: a task made by `resplit` runs out of turns
+  again, there is no room for more tasks, or the dev runs out of turns on a revision or on adopted code.
+  The message says to answer with a smaller scope or to raise `TURNS_DEV`. `orch auto` holds such
+  an escalation without its automatic retry, because the same work with the same turns fails the same way.
+
 ## Tests (fake nodes)
 
 `an ambiguous request goes through the planner ...`, `a planner without criteria

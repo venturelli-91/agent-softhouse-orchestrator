@@ -127,6 +127,7 @@ export const Ticket = z.object({
   brief: Brief.nullable().default(null),
   tasks: z.array(z.string()).default([]),
   task_done: z.number().default(0),
+  split_tasks: z.array(z.string()).default([]), // tasks the planner made after the dev ran out of turns: they are not split again
   briefing: z.string().default(""),
   discovery_round: z.number().default(0),
   discovery_answers: z.array(z.string()).default([]),

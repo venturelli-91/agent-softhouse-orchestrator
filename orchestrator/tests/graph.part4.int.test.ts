@@ -10,6 +10,7 @@ import { createServer } from "node:http";
 import { readCounters, readDeploy, recordCounters } from "../src/deploy.ts";
 import { listIncidents, MAX_OPEN_INCIDENTS, openIncident } from "../src/incidents.ts";
 import { deployTicket, Ticket } from "../src/graph.ts";
+import { TurnLimit } from "../src/run-agent.ts";
 import { BRIEF, FLAGS, commit, start, paused, answer, approved, CMD_CFG, writeExternal, commandTicket, knobs } from "./helpers/graph-harness.ts";
 
 test("after approval the deploy node runs the ticket's target and ends in simulated_deploy", async () => {
@@ -144,6 +145,51 @@ test("a request that needs several commits is split into atomic tasks run one at
   assert.match(ctxs[0], /Task 1 of 3[\s\S]*engine and store[\s\S]*Later tasks[\s\S]*2\. API routes/);
   assert.match(ctxs[1], /Task 2 of 3[\s\S]*Already committed[\s\S]*1\. engine and store/);
   assert.match(ctxs[2], /Task 3 of 3[\s\S]*ops UI[\s\S]*last task[\s\S]*whole ticket/);
+});
+
+test("a dev out of turns makes the planner split what is left, and the smaller tasks run one at a time", async () => {
+  const ctxs: string[] = [];
+  let n = 0;
+  knobs.override.dev = (req) => {
+    if (n++ === 0) throw new TurnLimit("dev: error_max_turns (max_turns)");
+    ctxs.push(req.context);
+    commit(req.cwd, "agent-dev");
+    return { summary: "ok", brief: BRIEF, criteria_tests: n < 3 ? [] : [{ criterion: "button says Submit order", test: "test/checkout.test.js::checkout button" }] };
+  };
+  const planned: string[] = [];
+  knobs.override.planner = (req) => (planned.push(req.context), { split: ["tenants table", "login route"], summary: "ok" });
+  const g = await start();
+  assert.equal(paused(g.r)?.type, "approval");
+  assert.equal(knobs.calls.filter((c) => c === "dev").length, 3);
+  assert.match(planned[0], /ran out of turns on the whole ticket[\s\S]*still missing/);
+  assert.match(ctxs[0], /Task 1 of 2[\s\S]*tenants table/);
+  assert.match(ctxs[1], /Task 2 of 2[\s\S]*login route/);
+});
+
+test("a task the planner already split that runs out of turns again goes to the CEO, not to another split", async () => {
+  let n = 0;
+  knobs.override.dev = () => {
+    n++;
+    throw new TurnLimit("dev: error_max_turns (max_turns)");
+  };
+  knobs.override.planner = () => ({ split: ["tenants table", "login route"], summary: "ok" });
+  const g = await start();
+  assert.equal(paused(g.r)?.type, "escalation");
+  assert.match(String(paused(g.r)?.reason), /ran out of turns, even after the planner split it: tenants table/);
+  assert.equal(knobs.calls.filter((c) => c === "planner").length, 1);
+  assert.equal(n, 2);
+});
+
+test("the split rule sizes each task by the dev's turns", async () => {
+  const { splitRule } = await import("../src/graph.ts");
+  const before = process.env.TURNS_DEV;
+  process.env.TURNS_DEV = "15";
+  try {
+    assert.match(splitRule(), /one dev session of at most 15 turns/);
+  } finally {
+    if (before === undefined) delete process.env.TURNS_DEV;
+    else process.env.TURNS_DEV = before;
+  }
 });
 
 test("a task that ends without a new commit is a failed revision, not progress", async () => {

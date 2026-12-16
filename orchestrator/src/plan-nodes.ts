@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { SPECIALTIES, type Specialty } from "./specialties.ts";
 import { briefingMarkdown, cap, Criterion, DiscoveryOutput, FlagsSchema, isCritical, ownerCriteria, summary, type T } from "./ticket.ts";
-import { context, guarded, log } from "./graph-kit.ts";
+import { devTurns } from "./agent-env.ts";
+import { RAN_OUT } from "./dev-node.ts";
+import { context, escalate, guarded, log, sh, ticketData } from "./graph-kit.ts";
 import { RISK_GUIDE } from "./risk-rules.ts";
 import { runAgent } from "./run-agent.ts";
 
@@ -23,10 +25,17 @@ const teamNote = (t: T) => (t.specialties.length < SPECIALTIES.length ? [`Specia
 
 // Divide and conquer: one dev session handles one atomic task. Work that needs more is split into an ordered list of tasks
 // that the dev runs one at a time in the same worktree, one commit and one verification each.
-export const SPLIT_RULE =
-  "`split`: if the work needs more than one small commit (several layers, or roughly more than 10 files), " +
-  "break it into ordered atomic tasks, at most 8, one line each, " +
-  "every one leaving the verification green and building on the previous; otherwise leave it empty.";
+const MAX_TASKS = 8;
+// One task = what one dev session finishes: read the code, write the failing test, make it pass, run the suite, commit.
+const fits = () => {
+  const turns = devTurns();
+  return turns ? `Each task must fit one dev session of at most ${turns} turns, about one test and one route, table or screen each. ` : "";
+};
+export const splitRule = () =>
+  "`split`: if the work needs more than one small commit (several layers, several routes or tables, or roughly more than 10 files), " +
+  `break it into ordered atomic tasks, at most ${MAX_TASKS}, one line each, ` +
+  "every one leaving the verification green and building on the previous; otherwise leave it empty. " +
+  fits();
 const tasksOf = (split: string[]) => (split.length > 1 ? split : []);
 
 export const triage = guarded("triage", async (t) => {
@@ -36,7 +45,7 @@ export const triage = guarded("triage", async (t) => {
     cwd: t.worktree,
     critical: isCritical(t),
     schema: TriageOutput.extend({ specialty: only(t) }),
-    context: context(`CEO request: ${t.request}`, ...teamNote(t), RISK_GUIDE, SPLIT_RULE),
+    context: context(`CEO request: ${t.request}`, ...teamNote(t), RISK_GUIDE, splitRule()),
   });
   const { clear, summary, split, ...rest } = output;
   return {
@@ -75,6 +84,37 @@ export const discovery = guarded("discovery", async (t) => {
   };
 });
 
+// The dev ran out of turns: the planner splits only what is left of the current task (the whole ticket if it had none),
+// seeing what is already committed or written. Earlier and later tasks stay as they were.
+export const resplit = guarded("resplit", async (t) => {
+  const room = MAX_TASKS - Math.max(t.tasks.length - 1, 0);
+  if (room < 2) return escalate(t, "resplit", `${RAN_OUT} and the ticket already has ${t.tasks.length} tasks: reply with a smaller scope or raise TURNS_DEV`);
+  const current = t.tasks[t.task_done];
+  const range = `${t.base}..HEAD`;
+  const { output, usage } = await runAgent({
+    role: "planner",
+    files: ["tech-lead"],
+    cwd: t.worktree,
+    critical: isCritical(t),
+    schema: z.object({ split: z.array(z.string().max(300)).min(2).max(room), summary }),
+    context: context(
+      ticketData(t),
+      `The dev ran out of turns on ${current ? `task ${t.task_done + 1} of ${t.tasks.length}: ${current}` : "the whole ticket"}.`,
+      `Commits so far:\n${sh(t.worktree, "log", "--format=%h %s", range) || "none"}\n${sh(t.worktree, "diff", "--stat", range)}`,
+      `Uncommitted work left by the dev:\n${sh(t.worktree, "status", "--porcelain", "--untracked-files=all") || "none"}`,
+      `\`split\`: what is still missing of ${current ? "that task" : "the ticket"}, never what is already done, as 2 to ${room} ordered atomic tasks, one line each, ` +
+        `every one leaving the verification green and building on the previous; the last one completes it. ${fits()}`,
+    ),
+  });
+  const tasks = current ? [...t.tasks.slice(0, t.task_done), ...output.split, ...t.tasks.slice(t.task_done + 1)] : output.split;
+  return {
+    tasks,
+    split_tasks: [...t.split_tasks, ...output.split],
+    status: "dev",
+    history: log(t, "resplit", `split into ${output.split.length} smaller tasks`, usage),
+  };
+});
+
 // demand-analyst -> product-manager -> tech-lead in a single agent turn (tokens: one context only).
 // Without closed criteria there is no ticket: it escalates to the CEO, who can only abort it.
 export const planner = guarded("planner", async (t) => {
@@ -91,7 +131,7 @@ export const planner = guarded("planner", async (t) => {
       "Acceptance criteria must trace back to the briefing's success and scope.",
       ...teamNote(t),
       RISK_GUIDE,
-      SPLIT_RULE,
+      splitRule(),
     ),
   });
   const { clear, split, ...plan } = output;
