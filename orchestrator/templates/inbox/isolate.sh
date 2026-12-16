@@ -90,6 +90,6 @@ for p in "${folders[@]}" /usr/share/git-core; do
 done
 writable=$(as_agent find "$(dirname "$(dirname "$(command -v node)")")" /usr/share/git-core -writable ! -type l -print -quit 2>/dev/null || true)
 [ -z "$writable" ] || fail "the agent user can change $writable"
-as_agent node --version >/dev/null || fail "the agent user cannot run node"
+as_agent env "PATH=$PATH" node --version >/dev/null || fail "the agent user cannot run node"
 as_agent sh -c 'mkdir /srv/orch/probe && touch /srv/orch/probe/a' && rm -r /srv/orch/probe || fail "the two users cannot share /srv/orch"
 echo "isolation ok"
