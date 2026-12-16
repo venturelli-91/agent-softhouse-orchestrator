@@ -151,3 +151,21 @@ test("an instruction given after the spec stopped on an error rewrites the spec 
   assert.ok(knobs.calls.indexOf("dev") > knobs.calls.lastIndexOf("spec"));
   assert.equal(paused(r)?.type, "approval");
 });
+
+test("after a spec error was retried, an answer to a later stop goes to the dev, not back to the spec", async () => {
+  let n = 0;
+  knobs.override.spec = () => {
+    if (n++ === 0) throw new NodeFailure("spec: timeout");
+    return spec();
+  };
+  knobs.override.dev = (req) => (commit(req.cwd, "agent-dev"), { summary: "ok", brief: BRIEF, criteria_tests: [...CRITERIA_TESTS, ...linkAll(req)] });
+  knobs.override.reviewer = () => ({ verdict: "rejected", comments: "no", summary: "no" });
+  const g = await start("T-1", undefined, { specs: true });
+  const capped = await answer(g, "retry");
+  assert.match(String(paused(capped)?.reason), /cap of/);
+  const before = knobs.calls.length;
+  const after = await answer(g, "use the existing helper");
+  assert.equal(knobs.calls[before], "dev");
+  assert.ok(!knobs.calls.slice(before).includes("spec"));
+  assert.ok((after as { history: { node: string; result: string }[] }).history.filter((h) => h.node === "dev").length >= 3);
+});
