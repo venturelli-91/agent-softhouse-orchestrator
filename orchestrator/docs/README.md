@@ -32,6 +32,7 @@ the real barriers are code, CLI permissions, an isolated worktree and a minimal 
 | [20-risk-evals.md](20-risk-evals.md) | planted defects for the review eval, results before and after each prompt change |
 | [21-study-notes.md](21-study-notes.md) | `lessons/*.txt`: study notes on the critical techniques of each delivery |
 | [22-discovery-evals.md](22-discovery-evals.md) | does the plan match what the owner meant? method, judge and results |
+| [23-delivery-specs.md](23-delivery-specs.md) | `docs/specs/*.md`: the technical spec of each ticket, written before the code |
 
 ## Decisions and findings (task 1)
 

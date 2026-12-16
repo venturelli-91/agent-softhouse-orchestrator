@@ -8,6 +8,8 @@ Risk flags carry rules: triage and the planner get the whole map, and the dev, r
 
 Incident tickets go from triage straight to the planner and adopted trees straight to the dev, never through `discovery`.
 
+With `specs` on, triage and the planner hand the ticket to `spec` instead of the dev, and `spec_doc` commits it after the dev's verified commit; `ceo_approval` gets a `spec` pause for a risky one ([23-delivery-specs.md](23-delivery-specs.md)). Adopted trees and incidents skip both.
+
 Generated from `src/graph.ts`; regenerate with `buildGraph().getGraphAsync()` then `.drawMermaid()` (needs `TOKEN_BUDGET_TICKET` set).
 `ceo_approval` is the only human gate: every merge, deploy, escalation and "no change needed" passes through it.
 The pending payload (`orch status <id>`) carries `revisions` and `last_node`, plus the dev's `explanation` and `brief` even when verification failed, and `manual_criteria` (`criterion: reason`) for each acceptance criterion the dev marked `manual:` instead of linking a test.
@@ -20,6 +22,8 @@ graph TD;
 	triage(triage)
 	discovery(discovery)
 	planner(planner)
+	spec(spec)
+	spec_doc(spec_doc)
 	dev(dev)
 	reviewer(reviewer)
 	design(design)
@@ -38,15 +42,20 @@ graph TD;
 	__start__ --> triage;
 	docs_pre --> secrets;
 	lessons --> publish;
+	spec_doc --> docs_pre;
+	triage -.-> spec;
 	triage -.-> dev;
 	triage -.-> discovery;
 	triage -.-> planner;
 	triage -.-> ceo_approval;
 	discovery -.-> planner;
 	discovery -.-> ceo_approval;
+	planner -.-> spec;
 	planner -.-> dev;
 	planner -.-> ceo_approval;
-	dev -.-> docs_pre;
+	spec -.-> dev;
+	spec -.-> ceo_approval;
+	dev -.-> spec_doc;
 	dev -.-> ceo_approval;
 	secrets -.-> reviewer;
 	secrets -.-> dev;
@@ -72,6 +81,7 @@ graph TD;
 	ceo_approval -.-> triage;
 	ceo_approval -.-> discovery;
 	ceo_approval -.-> planner;
+	ceo_approval -.-> spec;
 	ceo_approval -.-> dev;
 	ceo_approval -.-> secrets;
 	ceo_approval -.-> reviewer;

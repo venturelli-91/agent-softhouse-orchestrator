@@ -84,6 +84,7 @@ Measured effect: [22-discovery-evals.md](22-discovery-evals.md).
 | Pause | Answer |
 |---|---|
 | `discovery` | takes the defaults and lists them on the issue |
+| `spec` | goes on and lists the spec's decisions on the issue; waits in a live app when a decision is risky or the ticket has a risk ([23-delivery-specs.md](23-delivery-specs.md)) |
 | `approval` without risk | approves: merge after green CI, deploy if configured, health check, rollback if degraded |
 | `approval` with a risk | waits for the owner; the other ideas go on |
 | `approval` with a criterion no test proves | waits, also in a new app |
