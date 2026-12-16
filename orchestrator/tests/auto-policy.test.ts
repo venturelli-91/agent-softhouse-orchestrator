@@ -30,6 +30,9 @@ test("every escalation is retried, with no cap; only a usage limit is left for l
     assert.deepEqual(decide({ type: "escalation", reason }, ctx()), retry);
   assert.equal(decide({ type: "escalation", reason: "dev: daily token cap reached (9 >= 9)" }, ctx()).do, "later");
   assert.equal(decide({ type: "escalation", reason: "You've hit your usage limit" }, ctx()).do, "later");
+  for (const reason of ["dev: .git/config changed since the ticket started; review it, then re-run the ticket", "reviewer: invalid evidence: diff touches forbidden path (.github/x)",
+    "merge: commit changed since it was published", "webcheck: webcheck settings changed since the ticket started; re-run the ticket", "dev: the commits changed the adopted content: x"])
+    assert.equal(decide({ type: "escalation", reason }, ctx()).do, "hold", reason);
   assert.equal(decide({ type: "something new" }, ctx()).do, "hold");
 });
 

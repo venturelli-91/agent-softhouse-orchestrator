@@ -8,6 +8,9 @@ export type Context = {
 export type Decision = { do: "answer"; answer: string } | { do: "hold"; why: string } | { do: "later"; why: string };
 
 export const LIMIT = /daily token cap|usage limit|hit your .*limit/i;
+// Tampering, changed settings, forbidden paths or a missing setup: a retry runs the same check and fails the same way,
+// and only the owner can tell an attack from a mistake. Everything else is retried.
+const OWNER = /\.git\/config changed|settings changed since|adopted content|forbidden path|invalid evidence|commit changed since|refusing to|missing env|not allowed by PUBLISHER|cannot merge|unknown (EXECUTOR|PUBLISHER)|pointer stubs|DEEPSEEK_/;
 const hold = (why: string): Decision => ({ do: "hold", why });
 const approve: Decision = { do: "answer", answer: "approve" };
 
@@ -32,6 +35,7 @@ export function decide(p: Pause, c: Context): Decision {
     }
     case "escalation":
       if (LIMIT.test(p.reason ?? "")) return { do: "later", why: "usage limit reached" };
+      if (OWNER.test(p.reason ?? "")) return hold(p.reason ?? "escalated");
       // No other stop: the owner wants work to go on until the plan's usage limit. `retry` reruns a failed node, and any
       // other escalation (a cap of revisions) resumes the dev.
       return { do: "answer", answer: "retry" };
