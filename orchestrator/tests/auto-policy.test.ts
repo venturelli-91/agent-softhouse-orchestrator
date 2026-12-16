@@ -28,6 +28,8 @@ test("an escalation gets one retry after a node error, waits after that, and a u
   assert.deepEqual(decide({ type: "escalation", reason: "qa: timeout" }, ctx({ failedNode: true })), { do: "answer", answer: "retry" });
   assert.equal(decide({ type: "escalation", reason: "qa: timeout" }, ctx({ failedNode: true, retried: true })).do, "hold");
   assert.equal(decide({ type: "escalation", reason: "cap of 2 attempts reached" }, ctx()).do, "hold");
+  assert.equal(decide({ type: "escalation", reason: "dev: the dev ran out of turns, even after the planner split it: x" }, ctx({ failedNode: true })).do, "hold");
+  assert.equal(decide({ type: "escalation", reason: "dev: error_max_turns (max_turns)" }, ctx({ failedNode: true })).do, "hold");
   assert.equal(decide({ type: "escalation", reason: "dev: daily token cap reached (9 >= 9)" }, ctx({ failedNode: true })).do, "later");
   assert.equal(decide({ type: "something new" }, ctx()).do, "hold");
 });

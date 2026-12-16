@@ -57,3 +57,6 @@ export function readEnv(name: "MODEL" | "EFFORT" | "TURNS", role: Role, src: Env
   if (!v) throw new NodeFailure(`missing env: ${name}_${role.toUpperCase()} or ${name}_${critical ? "CRITICAL" : "DEFAULT"}`);
   return v;
 }
+
+// The dev's turn budget, told to the dev and used by the planner to size each task. Unset (tests) = not told.
+export const devTurns = () => Number(process.env.TURNS_DEV ?? process.env.TURNS_DEFAULT) || undefined;

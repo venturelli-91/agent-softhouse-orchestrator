@@ -8,6 +8,8 @@ Risk flags carry rules: triage and the planner get the whole map, and the dev, r
 
 Incident tickets go from triage straight to the planner and adopted trees straight to the dev, never through `discovery`.
 
+A dev that runs out of turns on its first pass goes to `resplit`, which splits what is left into smaller tasks; a task it made that runs out again goes to the CEO ([04-planner.md](04-planner.md)).
+
 With `specs` on, triage and the planner hand the ticket to `spec` instead of the dev, and `spec_doc` commits it after the dev's verified commit; `ceo_approval` gets a `spec` pause for a risky one ([23-delivery-specs.md](23-delivery-specs.md)). Adopted trees and incidents skip both.
 
 Generated from `src/graph.ts`; regenerate with `buildGraph().getGraphAsync()` then `.drawMermaid()` (needs `TOKEN_BUDGET_TICKET` set).
@@ -25,6 +27,7 @@ graph TD;
 	spec(spec)
 	spec_doc(spec_doc)
 	dev(dev)
+	resplit(resplit)
 	reviewer(reviewer)
 	design(design)
 	qa(qa)
@@ -56,7 +59,10 @@ graph TD;
 	spec -.-> dev;
 	spec -.-> ceo_approval;
 	dev -.-> spec_doc;
+	dev -.-> resplit;
 	dev -.-> ceo_approval;
+	resplit -.-> dev;
+	resplit -.-> ceo_approval;
 	secrets -.-> reviewer;
 	secrets -.-> dev;
 	secrets -.-> ceo_approval;
@@ -83,6 +89,7 @@ graph TD;
 	ceo_approval -.-> planner;
 	ceo_approval -.-> spec;
 	ceo_approval -.-> dev;
+	ceo_approval -.-> resplit;
 	ceo_approval -.-> secrets;
 	ceo_approval -.-> reviewer;
 	ceo_approval -.-> design;

@@ -9,7 +9,7 @@ import { dev, DEV_RULES, devRules, partialWork, taskBlock } from "./dev-node.ts"
 import { sh } from "./graph-kit.ts";
 import { samePath } from "./platform.ts";
 import { projectDocsNode } from "./project-docs.ts";
-import { discovery, planner, SPLIT_RULE, triage } from "./plan-nodes.ts";
+import { discovery, planner, resplit, splitRule, triage } from "./plan-nodes.ts";
 import { loadConventions, loadPlaybooks, loadRepoConfig } from "./repo-config.ts";
 
 const lessons = (playbooks: string) =>
@@ -23,7 +23,7 @@ import { specDocNode, specNode } from "./spec-node.ts";
 import { webcheck } from "./webcheck.ts";
 import { Brief, briefMarkdown, Ticket, type T } from "./ticket.ts";
 
-export { Brief, briefMarkdown, Ticket, DEV_RULES, devRules, partialWork, taskBlock, SPLIT_RULE, DIFF_LIMIT, evidenceNote, deployTicket };
+export { Brief, briefMarkdown, Ticket, DEV_RULES, devRules, partialWork, taskBlock, splitRule, DIFF_LIMIT, evidenceNote, deployTicket };
 
 // Review loop: above the cap, or on any escalation/ambiguity, the ticket goes to the CEO.
 const route = (ok: string, node: string) => (t: T) =>
@@ -57,6 +57,7 @@ export function buildGraph(checkpointer = new MemorySaver()) {
     .addNode("spec", specNode)
     .addNode("spec_doc", specDocNode)
     .addNode("dev", dev)
+    .addNode("resplit", resplit)
     .addNode("reviewer", reviewer)
     .addNode("design", design)
     .addNode("qa", qa)
@@ -75,7 +76,8 @@ export function buildGraph(checkpointer = new MemorySaver()) {
     .addConditionalEdges("discovery", (t: T) => (t.status === "planned_input" ? "planner" : "ceo_approval"), ["planner", "ceo_approval"])
     .addConditionalEdges("planner", (t: T) => (t.status === "dev" ? toWork(t) : "ceo_approval"), ["spec", "dev", "ceo_approval"])
     .addConditionalEdges("spec", route("dev", "dev"), ["dev", "ceo_approval"])
-    .addConditionalEdges("dev", (t: T) => (t.status === "dev_next" ? "dev" : route("review", "spec_doc")(t)), ["spec_doc", "dev", "ceo_approval"])
+    .addConditionalEdges("dev", (t: T) => (t.status === "dev_next" ? "dev" : t.status === "resplit" ? "resplit" : route("review", "spec_doc")(t)), ["spec_doc", "dev", "resplit", "ceo_approval"])
+    .addConditionalEdges("resplit", (t: T) => (t.status === "dev" ? "dev" : "ceo_approval"), ["dev", "ceo_approval"])
     .addEdge("spec_doc", "docs_pre")
     .addEdge("docs_pre", "secrets")
     .addConditionalEdges("secrets", route("review", "reviewer"), ["reviewer", "dev", "ceo_approval"])
@@ -86,7 +88,7 @@ export function buildGraph(checkpointer = new MemorySaver()) {
     .addConditionalEdges("load", route("publish", "lessons"), ["lessons", "dev", "ceo_approval"])
     .addEdge("lessons", "publish")
     .addConditionalEdges("publish", route("approval", "ceo_approval"), ["ceo_approval", "dev"])
-    .addConditionalEdges("ceo_approval", afterCeo, ["triage", "discovery", "planner", "spec", "dev", "secrets", "reviewer", "design", "qa", "webcheck", "load", "publish", "deploy", "merge_pr", END])
+    .addConditionalEdges("ceo_approval", afterCeo, ["triage", "discovery", "planner", "spec", "dev", "resplit", "secrets", "reviewer", "design", "qa", "webcheck", "load", "publish", "deploy", "merge_pr", END])
     .addConditionalEdges("merge_pr", afterMerge, ["deploy", "dev", "ceo_approval"])
     .addConditionalEdges("deploy", (t: T) => (["deployed", "simulated_deploy"].includes(t.status) ? "verify_deploy" : t.status === "escalated" ? "ceo_approval" : END), ["verify_deploy", "ceo_approval", END])
     .addConditionalEdges("verify_deploy", (t: T) => (t.status === "promote" ? "ceo_approval" : END), ["ceo_approval", END])

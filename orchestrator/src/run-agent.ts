@@ -38,6 +38,8 @@ export interface Executor {
 export { NodeFailure };
 // A failure worth retrying (API busy, overloaded, rate limited). A usage limit is not: waiting seconds will not fix it.
 export class TransientFailure extends NodeFailure {}
+// The agent used every turn it had: the work is too big for one session, so running it again as it is cannot help.
+export class TurnLimit extends NodeFailure {}
 
 const TRANSIENT = /api_error|overloaded|rate.?limit|429|529|503/i;
 const USAGE_LIMIT = /usage limit|hit your .*limit/i;
@@ -142,7 +144,7 @@ export function parseOutput<T>(role: Role, raw: string, schema: z.ZodType<T>, ms
     const text = `${r.terminal_reason} ${typeof r.result === "string" ? r.result : ""}`;
     // The plan limit is named, so an unattended run waits for it instead of calling a person.
     const why = USAGE_LIMIT.test(text) ? `${role}: usage limit reached` : `${role}: ${r.subtype ?? "error"} (${r.terminal_reason})`;
-    const failure = new (TRANSIENT.test(text) && !USAGE_LIMIT.test(text) ? TransientFailure : NodeFailure)(why);
+    const failure = new (TRANSIENT.test(text) && !USAGE_LIMIT.test(text) ? TransientFailure : r.terminal_reason === "max_turns" ? TurnLimit : NodeFailure)(why);
     if (r.usage) failure.usage = usageOf(r, ms);
     throw failure;
   }
