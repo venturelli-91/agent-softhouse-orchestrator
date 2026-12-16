@@ -1,6 +1,7 @@
 // Delivery spec: written before the dev from the code as it stands, given to dev, reviewer and QA, committed as docs/specs/<NN>-<title>.md.
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { git } from "../scripts/fixture.ts";
@@ -103,5 +104,24 @@ test("adopted changes skip the spec", async () => {
   knobs.override.spec = () => spec();
   const g = await start("T-1", undefined, { specs: true, adopt_tree: "4b825dc642cb6eb9a060e54bf8d69288fbee4904" });
   assert.ok(!knobs.calls.includes("spec"));
+  await answer(g, "abort");
+});
+
+test("a docs/specs the dev made a symlink is refused and nothing is written outside the worktree", async (t) => {
+  const outside = mkdtempSync(join(tmpdir(), "outside-"));
+  knobs.override.spec = () => spec();
+  knobs.override.dev = (req) => {
+    try {
+      mkdirSync(join(req.cwd, "docs"), { recursive: true });
+      symlinkSync(outside, join(req.cwd, "docs", "specs"), "junction");
+    } catch {}
+    commit(req.cwd, "agent-dev");
+    return { summary: "ok", brief: BRIEF, criteria_tests: [...CRITERIA_TESTS, ...linkAll(req)] };
+  };
+  const g = await start("T-1", undefined, { specs: true });
+  if (!lstatSync(join(wt(g.r), "docs", "specs"), { throwIfNoEntry: false })?.isSymbolicLink()) return t.skip("cannot create symlinks here");
+  assert.deepEqual(readdirSync(outside), []);
+  assert.ok((g.r as { docs_warnings: string[] }).docs_warnings.some((w) => /^spec: .*symlink/.test(w)));
+  assert.ok(!existsSync(join(outside, "01-rename-the-checkout-button.md")));
   await answer(g, "abort");
 });

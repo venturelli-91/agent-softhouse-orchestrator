@@ -116,15 +116,26 @@ function nextPath(wt: string, title: string) {
   return secretPaths([named]).length ? `${DIR}/${nn}-spec.md` : named;
 }
 
+// The dev ran before this and could commit `docs` or `docs/specs` as a link out of the worktree: every part of the path must be real.
+function assertInside(wt: string, rel: string) {
+  const parts = rel.split("/");
+  for (let i = 1; i <= parts.length; i++) {
+    const s = lstatSync(join(wt, ...parts.slice(0, i)), { throwIfNoEntry: false });
+    if (s?.isSymbolicLink()) throw new Error(`${parts.slice(0, i).join("/")} is a symlink`);
+    if (s && !(i < parts.length ? s.isDirectory() : s.isFile())) throw new Error(`${parts.slice(0, i).join("/")} is not a regular ${i < parts.length ? "folder" : "file"}`);
+  }
+}
+
 // After the dev's verified commit and before docs and review. Never blocks: a problem becomes a docs warning.
 export function specDocNode(t: T): Partial<T> {
   if (!t.delivery_spec) return {};
-  const spec_file = t.spec_file || nextPath(t.worktree, t.delivery_spec.title);
   try {
+    assertInside(t.worktree, DIR);
+    const spec_file = t.spec_file || nextPath(t.worktree, t.delivery_spec.title);
     const pages = paged(spec_file, t.delivery_spec.title, specSections(t.delivery_spec));
     for (const [p, text] of Object.entries(pages)) {
+      assertInside(t.worktree, p);
       const file = join(t.worktree, p);
-      if (lstatSync(file, { throwIfNoEntry: false })?.isFile() === false) throw new Error(`${p} is not a regular file`);
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, text);
     }
