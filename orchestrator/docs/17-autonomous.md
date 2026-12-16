@@ -11,7 +11,7 @@ issue in the private inbox repo
                trade-offs, architecture, ordered backlog (at most 8) with goal, value, dependencies, scope and risks
   -> ok        the owner approves or corrects the PRD; nothing exists on GitHub before that
   -> repo      clone the existing one, or create a new one from the skeleton of its stack
-  -> tickets   one at a time, each through the graph (dev, review, QA, CI, merge)
+  -> tickets   one at a time, each through the graph (spec, dev, review, QA, CI, merge)
   -> policy    answers each pause, or holds the ticket for the owner
   -> issue     comments say what was delivered, what was decided and what waits
 ```
