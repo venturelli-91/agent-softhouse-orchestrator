@@ -8,9 +8,6 @@ on:
   schedule:
     - cron: "17 */6 * * *"
   workflow_dispatch:
-concurrency:
-  group: orch
-  cancel-in-progress: false
 permissions:
   contents: read
   issues: write
@@ -24,6 +21,10 @@ jobs:
     if: >-
       (github.event_name != 'issues' && github.event_name != 'issue_comment') ||
       (github.event.sender.login == github.repository_owner && contains(github.event.issue.labels.*.name, 'orch'))
+    # On the job, not the workflow: a run skipped by `if` (a label or comment elsewhere) must not replace a queued one.
+    concurrency:
+      group: orch
+      cancel-in-progress: false
     runs-on: ${{ vars.ORCH_RUNNER || 'ubuntu-latest' }} # self-hosted: 18-autonomous-setup.md
     timeout-minutes: 345
     steps:
@@ -99,8 +100,6 @@ jobs:
           AUTO_MINUTES: "240"
           PUBLISHER: github
           MERGE_WAIT_MS: "1800000" # an existing app may have a slow CI
-          # No ticket budget and no daily cap: only the plan's usage limit stops the work.
-          TOKEN_BUDGET_TICKET: "0"
         run: |
           export ORCH_HOME="$HOME/orch-home"
           umask 007

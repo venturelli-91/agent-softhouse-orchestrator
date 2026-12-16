@@ -19,7 +19,7 @@ export function decide(p: Pause, c: Context): Decision {
     // Every default is recorded on the issue, so the owner can overturn it.
     case "discovery":
     case "no_change":
-    // The runner is thrown away after the job; the same files still count as a risk at the approval.
+    // The runner is thrown away after the job, or wiped of the agent user's files when it is your own (isolate.sh); the same files still count as a risk at the approval.
     case "host_review":
       return approve;
     case "approval":

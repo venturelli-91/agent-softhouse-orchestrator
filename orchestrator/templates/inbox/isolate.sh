@@ -2,6 +2,13 @@
 # Creates the user that runs every piece of agent-written code, and proves it cannot reach the GitHub token. Any failure stops the job.
 # Runs again on every job: a machine of your own keeps the user and the group from the last one.
 set -euo pipefail
+# A machine of your own also keeps what the agent user left: its processes, its home and its files in /tmp. Start it bare.
+if id agent >/dev/null 2>&1; then
+  sudo pkill -KILL -u agent || true
+  sudo rm -rf /home/agent
+  sudo find /tmp /var/tmp /dev/shm -xdev -user agent -delete 2>/dev/null || true
+  sudo mkdir -m 700 /home/agent && sudo chown agent:agent /home/agent
+fi
 id agent >/dev/null 2>&1 || sudo useradd --create-home --shell /bin/bash agent
 getent group orch >/dev/null || sudo groupadd orch
 sudo usermod -aG orch agent
@@ -42,7 +49,8 @@ fail() { echo "ISOLATION FAILED: $1" >&2; exit 1; }
 as_agent sudo -n true 2>/dev/null && fail "the agent user has sudo"
 # WSL: Windows programs run as the Windows user, and the Windows drives hold that user's files (18-autonomous-setup.md).
 compgen -G "/proc/sys/fs/binfmt_misc/WSLInterop*" >/dev/null && fail "WSL runs Windows programs: set [interop] enabled=false in /etc/wsl.conf"
-as_agent ls /mnt/c >/dev/null 2>&1 && fail "the agent user reads the Windows drive: set [automount] enabled=false in /etc/wsl.conf"
+# Any drive, not only C: a mount whose source is a drive letter (C:\, D:\134...). WSL's own driver mounts are named otherwise.
+findmnt -rn -t 9p,drvfs,v9fs -o SOURCE | grep -qE '^[A-Za-z]:' && fail "a Windows drive is mounted: set [automount] enabled=false in /etc/wsl.conf"
 as_agent docker ps >/dev/null 2>&1 && fail "the agent user reaches docker"
 export ORCH_PROBE_SECRET="probe-$RANDOM$RANDOM"
 sleep 60 &
