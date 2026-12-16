@@ -31,7 +31,8 @@ test("every escalation is retried, with no cap; only a usage limit is left for l
   assert.equal(decide({ type: "escalation", reason: "dev: daily token cap reached (9 >= 9)" }, ctx()).do, "later");
   assert.equal(decide({ type: "escalation", reason: "You've hit your usage limit" }, ctx()).do, "later");
   for (const reason of ["dev: .git/config changed since the ticket started; review it, then re-run the ticket", "reviewer: invalid evidence: diff touches forbidden path (.github/x)",
-    "merge: commit changed since it was published", "webcheck: webcheck settings changed since the ticket started; re-run the ticket", "dev: the commits changed the adopted content: x"])
+    "merge: commit changed since it was published", "webcheck: webcheck settings changed since the ticket started; re-run the ticket", "dev: the commits changed the adopted content: x", "dev: token budget exceeded (5 > 4)",
+    "cap of 2 attempts reached: worktree has files hidden from git", "qa: invalid evidence: HEAD changed during verification (usage limit)"])
     assert.equal(decide({ type: "escalation", reason }, ctx()).do, "hold", reason);
   assert.equal(decide({ type: "something new" }, ctx()).do, "hold");
 });

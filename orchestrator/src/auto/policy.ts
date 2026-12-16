@@ -9,8 +9,8 @@ export type Decision = { do: "answer"; answer: string } | { do: "hold"; why: str
 
 export const LIMIT = /daily token cap|usage limit|hit your .*limit/i;
 // Tampering, changed settings, forbidden paths or a missing setup: a retry runs the same check and fails the same way,
-// and only the owner can tell an attack from a mistake. Everything else is retried.
-const OWNER = /\.git\/config changed|settings changed since|adopted content|forbidden path|invalid evidence|commit changed since|refusing to|missing env|not allowed by PUBLISHER|cannot merge|unknown (EXECUTOR|PUBLISHER)|pointer stubs|DEEPSEEK_/;
+// and only the owner can tell an attack from a mistake. A token budget the owner set is theirs to raise. Everything else is retried.
+const OWNER = /\.git\/config changed|settings changed since|adopted content|forbidden path|invalid evidence|commit changed since|refusing to|missing env|not allowed by PUBLISHER|cannot merge|unknown (EXECUTOR|PUBLISHER)|pointer stubs|DEEPSEEK_|token budget exceeded|hidden from git|runs code on the host|changed during verification/;
 const hold = (why: string): Decision => ({ do: "hold", why });
 const approve: Decision = { do: "answer", answer: "approve" };
 
@@ -34,8 +34,9 @@ export function decide(p: Pause, c: Context): Decision {
       return c.live && why.length ? hold(`risky spec: ${why.join(", ")}`) : approve;
     }
     case "escalation":
-      if (LIMIT.test(p.reason ?? "")) return { do: "later", why: "usage limit reached" };
+      // First: a reason that also names a limit (an agent-written file name, say) must not skip the owner.
       if (OWNER.test(p.reason ?? "")) return hold(p.reason ?? "escalated");
+      if (LIMIT.test(p.reason ?? "")) return { do: "later", why: "usage limit reached" };
       // No other stop: the owner wants work to go on until the plan's usage limit. `retry` reruns a failed node, and any
       // other escalation (a cap of revisions) resumes the dev.
       return { do: "answer", answer: "retry" };

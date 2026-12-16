@@ -268,6 +268,8 @@ test("the token budget grows only with verified tasks, with no ceiling", async (
   assert.equal(budgetExceeded([u], env, 1), null);
   assert.match(String(budgetExceeded([u, u, u], env, 1)), /budget exceeded \(450 > 200\)/);
   assert.match(String(budgetExceeded([u], env, -3)), /budget exceeded \(150 > 100\)/);
+  assert.equal(budgetExceeded([u, u, u], { TOKEN_BUDGET_TICKET: "0" }), null);
+  assert.throws(() => budgetExceeded([u], { TOKEN_BUDGET_TICKET: "abc" }), /missing env: TOKEN_BUDGET_TICKET/);
   assert.equal(budgetExceeded(Array(100).fill(u), env, 999), null);
   assert.match(String(budgetExceeded(Array(100).fill(u), env, 99)), /15000 > 10000\)/);
 });

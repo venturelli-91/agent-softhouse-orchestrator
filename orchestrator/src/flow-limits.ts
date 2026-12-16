@@ -15,8 +15,10 @@ export const tokens = (c: Usage) => c.tokens_in + c.tokens_out + c.cache_read + 
 // The budget is per atomic task, granted by progress the code verified (one more cap per committed and verified task),
 // never by the number of tasks a model declared. No ceiling, because tasks have no cap: a split into many tasks earns as many shares
 // as it gets verified commits, so TOKEN_CAP_DAILY is the real ceiling.
+export const validBudget = (v?: string) => !!v?.trim() && Number.isFinite(Number(v)) && Number(v) >= 0;
+
 export function budgetExceeded(usages: (Usage | undefined)[], env: NodeJS.ProcessEnv = process.env, verifiedTasks = 0): string | null {
-  if (!env.TOKEN_BUDGET_TICKET?.trim()) throw new NodeFailure("missing env: TOKEN_BUDGET_TICKET");
+  if (!validBudget(env.TOKEN_BUDGET_TICKET)) throw new NodeFailure("missing env: TOKEN_BUDGET_TICKET");
   const cap = Number(env.TOKEN_BUDGET_TICKET) * (1 + Math.max(0, verifiedTasks));
   if (cap === 0) return null;
   const used = usages.reduce((a, c) => a + (c ? tokens(c) : 0), 0);

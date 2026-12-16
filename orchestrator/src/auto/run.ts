@@ -12,7 +12,7 @@ export type IdeaState = {
   created: boolean;
   plan: Plan;
   at: number; // backlog line in progress
-  held: string; // what waits for the owner: a pause type, or start, error, loop, merge, incident; "" when nothing
+  held: string; // what waits for the owner: a pause type, or start, error, merge, incident; "" when nothing
   seen: string; // date of the last owner comment already used
   note?: string; // what the owner asked that no ticket has received yet; the ticket under way takes it at its next step
   approved?: boolean; // the owner already read this plan and said ok
