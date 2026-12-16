@@ -13,7 +13,8 @@ export const tokens = (c: Usage) => c.tokens_in + c.tokens_out + c.cache_read + 
 
 // Per-ticket token budget (TOKEN_BUDGET_TICKET). Missing = fail closed.
 // The budget is per atomic task, granted by progress the code verified (one more cap per committed and verified task),
-// never by the number of tasks a model declared. No ceiling: tasks have no cap, and each one earns its share only once verified.
+// never by the number of tasks a model declared. No ceiling, because tasks have no cap: a split into many tasks earns as many shares
+// as it gets verified commits, so TOKEN_CAP_DAILY is the real ceiling.
 export function budgetExceeded(usages: (Usage | undefined)[], env: NodeJS.ProcessEnv = process.env, verifiedTasks = 0): string | null {
   const cap = Number(env.TOKEN_BUDGET_TICKET) * (1 + Math.max(0, verifiedTasks));
   if (!Number(env.TOKEN_BUDGET_TICKET)) throw new NodeFailure("missing env: TOKEN_BUDGET_TICKET");

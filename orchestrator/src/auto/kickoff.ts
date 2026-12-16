@@ -64,13 +64,16 @@ export type Plan = z.infer<typeof Plan>;
 
 // Every doc is rendered from these strings: a line break would break a list or a heading, and a title must not open with a code.
 // The request is a body of text, so it keeps its paragraphs; a cut that leaves a title too short for the schema is not made.
-const tidy = (p: Plan): Plan =>
-  JSON.parse(JSON.stringify(p), (k, v) => {
+// A line depends only on earlier lines: a number past it would render as an unknown delivery in the request.
+const tidy = (p: Plan): Plan => {
+  const flat: Plan = JSON.parse(JSON.stringify(p), (k, v) => {
     if (typeof v !== "string" || k === "request") return v;
     const flat = v.replace(/\s*[\r\n]+\s*/g, " ");
     if (k !== "title" && k !== "option") return flat;
     return noCode(flat);
   });
+  return { ...flat, backlog: flat.backlog.map((l, i) => ({ ...l, depends_on: l.depends_on.filter((n) => n <= i) })) };
+};
 
 // A plan saved before the decision records: its question becomes the title, and parsing fills every newer field.
 export const upgradePlan = (saved: Plan): Plan =>

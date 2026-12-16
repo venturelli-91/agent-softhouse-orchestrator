@@ -82,7 +82,7 @@ Measured effect: [22-discovery-evals.md](22-discovery-evals.md).
 
 ## Size of a delivery
 
-The idea is the whole project; it is never too big. The backlog has no cap: each delivery is one user story or a slice of one, one behaviour end to end (about one route, table or screen with its tests, 3 or 4 criteria), and a story that needs more becomes several deliveries in order. Scope is never dropped to keep the list short. A small delivery leaves the model less to guess, so less to make up. Inside a delivery the graph splits the work again into tasks of one dev session each, and splits again what is left if the dev runs out of turns ([04-planner.md](04-planner.md)).
+The idea is the whole project; it is never too big. The backlog has no cap: each delivery is one user story or a slice of one, one behaviour end to end (about one route, table or screen with its tests, 3 or 4 criteria), and a story that needs more becomes several deliveries in order. Scope is never dropped to keep the list short. A small delivery leaves the model less to guess, so less to make up. Inside a delivery the graph splits the work again into tasks of one dev session each, and splits again what is left if the dev runs out of turns ([04-planner.md](04-planner.md)). The plan goes to the issue in parts of up to 20,000 characters, cut at headings and each translated on its own; only the last part asks for the `ok`. The planner still writes the whole plan in one answer, so the length of that answer is the real limit: deliveries stay the size of a story, and the graph splits each one into tasks.
 
 ## What it decides alone, after the ok
 

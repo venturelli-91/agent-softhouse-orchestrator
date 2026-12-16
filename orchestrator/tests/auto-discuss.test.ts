@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { alone, conversation, discuss, MAX_ROUNDS, type Round, type Talk, type TalkDeps } from "../src/auto/discuss.ts";
+import { alone, conversation, discuss, MAX_ROUNDS, planParts, type Round, type Talk, type TalkDeps } from "../src/auto/discuss.ts";
 import { kickoffDocs, Plan, planMarkdown } from "../src/auto/kickoff.ts";
 
 const idea = { text: "Quero um aviso de lead novo", repo: "", visibility: "private" as const };
@@ -121,4 +121,23 @@ test("a plan saved before decision records still builds, and its questions stay 
   assert.equal(p.decisions[0].title, "Which channel?");
   assert.ok(Object.keys(kickoffDocs(idea, p, "", "")).includes("docs/decisions/which-channel.md"));
   assert.match(planMarkdown(p), /Which channel\? \*\*E-mail\*\*/);
+});
+
+test("a plan of many deliveries goes in parts under the comment limit, each translated alone, and only the last asks for the ok", async () => {
+  const line = (i: number) => ({ title: `Delivery ${i + 1}`, request: "r".repeat(300), criteria: ["c".repeat(400), "d".repeat(400)],
+    goal: "g".repeat(300), value: "v".repeat(300), scope_in: ["s".repeat(300)], scope_out: ["o".repeat(300)], depends_on: i ? [i, 99] : [] });
+  const big = Plan.parse({ ...plan, backlog: Array.from({ length: 60 }, (_, i) => line(i)) });
+  assert.equal(big.backlog.at(-1)?.depends_on.length, 2, "the schema keeps what the model wrote");
+  const sizes: number[] = [];
+  const w = world([], { plan: async () => big, translate: async (m) => (sizes.push(m.length), m) });
+  await w.step(says("decide nothing, show me"));
+  const parts = planParts(planMarkdown(big));
+  assert.ok(parts.length > 2);
+  assert.equal(w.said.length, parts.length);
+  assert.ok(sizes.every((n) => n <= 21_000), String(sizes));
+  assert.ok(w.said.every((c) => c.length < 60_000));
+  assert.match(w.said[0], /^\*\*Plano, parte 1 de \d+\*\*/);
+  assert.equal(w.said.filter((c) => /Nada foi criado ainda/.test(c)).length, 1);
+  assert.match(w.said.at(-1)!, /Nada foi criado ainda/);
+  assert.equal(parts.join("\n").replace(/\s+/g, ""), planMarkdown(big).replace(/\s+/g, ""), "no line is lost between parts");
 });

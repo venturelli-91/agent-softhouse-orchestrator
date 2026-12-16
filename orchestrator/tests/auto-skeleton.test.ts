@@ -113,6 +113,9 @@ test("what the model writes cannot split a decision record, lose a doc from the 
   const cfg = RepoConfig.parse(JSON.parse(commonFiles({ text: "idea", repo: "", visibility: "private" }, p, KNOWN.python)[".orchestrator.json"]));
   for (const f of ["docs/backlog.md", "docs/testing.md", "docs/product/spec.md", "docs/README.md"]) assert.ok(cfg.project_docs.includes(f), f);
   assert.equal(upgradePlan(Plan.parse({ ...deep, backlog: [{ title: "S3 bucket upload", request: "do it", criteria: ["works"] }] })).backlog[0].title, "S3 bucket upload");
+  const deps = upgradePlan(Plan.parse({ ...deep, backlog: [{ title: "One", request: "do it", criteria: ["works"], depends_on: [1] },
+    { title: "Two", request: "do it", criteria: ["works"], depends_on: [1, 2, 99] }] })).backlog;
+  assert.deepEqual(deps.map((l) => l.depends_on), [[], [1]], "a line depends only on earlier lines");
 });
 
 test("a title the code cut stays valid when the plan is read again, and a request keeps its paragraphs", async () => {

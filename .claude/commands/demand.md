@@ -41,8 +41,8 @@ Run this chain, in order, using the Agent tool to invoke each subagent:
 
    After gate 1, `tech-lead` writes the **backlog** in `docs/backlog.md`: an ordered list
    where each line is one ready `orch run "<request>"`, with its acceptance criteria and
-   the block it touches. A line must fit in at most 8 small tasks (the graph's `split`
-   limit); a larger one is two lines. Greenfield line 1 is the **walking skeleton**, the
+   the block it touches. A line is one user story or a slice of one, with as many lines as the
+   scope needs; the graph splits each into as many small tasks as it needs. Greenfield line 1 is the **walking skeleton**, the
    only line that runs through `/ticket` (`orch run` refuses a repo whose tests do not
    pass yet): scaffold with its lockfile, one passing test, a health endpoint, the deploy
    config, the `test` command (and `install` when the stack needs it) in
