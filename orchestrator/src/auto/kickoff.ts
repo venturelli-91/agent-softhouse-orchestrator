@@ -31,7 +31,7 @@ export const BacklogLine = z.object({
     title: z.string().min(3).max(120), request: line, criteria: z.array(line).min(1).max(8),
     goal: z.string().max(1000).default(""),
     value: z.string().max(1000).default("").describe("what the owner gains when it ships"),
-    depends_on: z.array(z.number().int().min(1).max(8)).max(7).default([]).describe("numbers of the earlier lines it needs"),
+    depends_on: z.array(z.number().int().min(1)).max(7).default([]).describe("numbers of the earlier lines it needs"),
     scope_in: lines(8),
     scope_out: lines(8),
     risks: z.array(FlagsSchema.keyof()).max(10).default([]).describe("risk flags it really touches"),
@@ -44,10 +44,10 @@ export const Plan = z.object({
   problem: line,
   success: z.string().max(1000).default("").describe("the value it brings and how the CEO will see that it worked"),
   users: line,
-  scope_in: z.array(line).min(1).max(12),
+  scope_in: z.array(line).min(1),
   scope_out: z.array(line).max(12).default([]),
   constraints: z.array(line).max(10).default([]).describe("what every delivery must respect: rules, limits, technology, privacy"),
-  stories: z.array(line).max(12).default([]),
+  stories: z.array(line).default([]),
   approaches: z.array(z.object({ name: line, advantage: line, cost: line, chosen: z.boolean() })).max(3).default([]).describe("the ways considered to build it; empty when only one makes sense"),
   requirements: z.array(z.object({ asked: line.describe("quoted from the idea or the conversation"), unclear: line, decision: line, why: line })).max(12).default([])
     .describe("each thing asked that was open to more than one reading, and how it was settled"),
@@ -57,7 +57,8 @@ export const Plan = z.object({
     components: z.array(z.object({ name: short, responsibility: line })).min(1).max(12),
     flow: z.array(z.object({ from: short, to: short, what: short })).max(20).default([]).describe("the main flow, as pairs between component names"),
   }).optional(),
-  backlog: z.array(BacklogLine).min(1).max(8),
+  // As many lines as the scope needs: a small delivery leaves the model less to guess, so less to make up.
+  backlog: z.array(BacklogLine).min(1),
 });
 export type Plan = z.infer<typeof Plan>;
 
@@ -98,7 +99,9 @@ export async function kickoff(idea: Idea, cwd: string, isNew: boolean, talked = 
       alone
         ? "Nobody will answer questions now. Decide each open point yourself with the simplest choice that delivers the value asked, and record it in `decisions` with its why: the CEO reads them and may overturn one."
         : "The CEO will read this plan and approve or correct it.",
-      "`backlog`: ordered lines, each a complete request one developer delivers in a small pull request, the most valuable first. At most 8; what does not fit goes to `scope_out`. " +
+      "`backlog`: ordered lines, the most valuable first, as many as the scope needs; never leave scope out to keep the list short. " +
+        "Each line is one user story, or a slice of one, that a developer delivers in a small pull request: one behaviour end to end, " +
+        "about one route, table or screen with its tests, and at most 3 or 4 criteria. A story that needs more becomes several lines in order. " +
         "Plan nothing that needs a credential, a paid service or a hosting account: leave it in `scope_out` and say what the CEO has to provide.",
       "`ai` of each line: fill it only when the product itself asks an AI model for something in that delivery. The delivery then carries its example set and a command that scores the real model, which the CEO runs with their own key; tests here use fake answers. Use the definition and the minimum the CEO gave. Their real examples stay out of the repository and of this plan.",
       "`requirements`: each thing the CEO asked that could be read more than one way, quoted, and how you settled it. `decisions`: one record per real choice, with the alternatives you weighed and why each lost, and what it costs later. " +
