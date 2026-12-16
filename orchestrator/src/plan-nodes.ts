@@ -2,8 +2,8 @@ import { z } from "zod";
 import { SPECIALTIES, type Specialty } from "./specialties.ts";
 import { briefingMarkdown, cap, Criterion, DiscoveryOutput, FlagsSchema, isCritical, ownerCriteria, summary, type T } from "./ticket.ts";
 import { devTurns } from "./agent-env.ts";
-import { NARROW, RAN_OUT } from "./dev-node.ts";
-import { context, escalate, guarded, log, sh, ticketData } from "./graph-kit.ts";
+import { RAN_OUT } from "./dev-node.ts";
+import { context, guarded, log, sh, ticketData } from "./graph-kit.ts";
 import { RISK_GUIDE } from "./risk-rules.ts";
 import { runAgent } from "./run-agent.ts";
 
@@ -15,7 +15,7 @@ const TriageOutput = z.object({
   flags: FlagsSchema,
   criteria: z.array(Criterion),
   summary,
-  split: z.array(z.string().max(300)).max(8).default([]),
+  split: z.array(z.string().max(300)).default([]),
 });
 const PlanOutput = TriageOutput.extend({ briefing: z.string().default(""), stories: z.array(z.string()).default([]) });
 
@@ -25,7 +25,6 @@ const teamNote = (t: T) => (t.specialties.length < SPECIALTIES.length ? [`Specia
 
 // Divide and conquer: one dev session handles one atomic task. Work that needs more is split into an ordered list of tasks
 // that the dev runs one at a time in the same worktree, one commit and one verification each.
-const MAX_TASKS = 8;
 // One task = what one dev session finishes: read the code, write the failing test, make it pass, run the suite, commit.
 const fits = () => {
   const turns = devTurns();
@@ -33,7 +32,7 @@ const fits = () => {
 };
 export const splitRule = () =>
   "`split`: if the work needs more than one small commit (several layers, several routes or tables, or roughly more than 10 files), " +
-  `break it into ordered atomic tasks, at most ${MAX_TASKS}, one line each, ` +
+  "break it into as many ordered atomic tasks as it needs, one line each, " +
   "every one leaving the verification green and building on the previous; otherwise leave it empty. " +
   fits();
 const tasksOf = (split: string[]) => (split.length > 1 ? split : []);
@@ -87,8 +86,6 @@ export const discovery = guarded("discovery", async (t) => {
 // The dev ran out of turns: the planner splits only what is left of the current task (the whole ticket if it had none),
 // seeing what is already committed or written. Earlier and later tasks stay as they were.
 export const resplit = guarded("resplit", async (t) => {
-  const room = MAX_TASKS - Math.max(t.tasks.length - 1, 0);
-  if (room < 2) return escalate(t, "resplit", `${RAN_OUT} and the ticket already has ${t.tasks.length} tasks. ${NARROW}`);
   const current = t.tasks[t.task_done];
   const range = `${t.base}..HEAD`;
   const { output, usage } = await runAgent({
@@ -96,13 +93,13 @@ export const resplit = guarded("resplit", async (t) => {
     files: ["tech-lead"],
     cwd: t.worktree,
     critical: isCritical(t),
-    schema: z.object({ split: z.array(z.string().max(300)).min(2).max(room), summary }),
+    schema: z.object({ split: z.array(z.string().max(300)).min(2), summary }),
     context: context(
       ticketData(t),
       `The dev ran out of turns on ${current ? `task ${t.task_done + 1} of ${t.tasks.length}: ${current}` : "the whole ticket"}.`,
       `Commits so far:\n${sh(t.worktree, "log", "--format=%h %s", range) || "none"}\n${sh(t.worktree, "diff", "--stat", range)}`,
       `Uncommitted work left by the dev:\n${sh(t.worktree, "status", "--porcelain", "--untracked-files=all") || "none"}`,
-      `\`split\`: what is still missing of ${current ? "that task" : "the ticket"}, never what is already done, as 2 to ${room} ordered atomic tasks, one line each, ` +
+      `\`split\`: what is still missing of ${current ? "that task" : "the ticket"}, never what is already done, as 2 or more ordered atomic tasks, one line each, ` +
         `every one leaving the verification green and building on the previous; the last one completes it. ${fits()}`,
     ),
   });

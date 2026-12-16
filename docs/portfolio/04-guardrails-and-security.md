@@ -11,7 +11,7 @@
 | Forbidden paths | `.env*`, `.github/`, `orchestrator/`, `.orchestrator.json`, keys/credentials; `package.json`, `.npmrc`, lockfiles require CEO review because they execute code on the host |
 | Merge/deploy only with the CEO | The deploy state is only reachable from `ceo_approval` after `interrupt()` |
 | Escalation | Ambiguity, node failure, revision cap, budget and invalid evidence all become an `interrupt({type:"escalation"})` |
-| Token budget | Summed from `history` before each node (`TOKEN_BUDGET_TICKET`); one extra budget is granted per code-verified atomic task, up to 7 |
+| Token budget | Summed from `history` before each node (`TOKEN_BUDGET_TICKET`); one extra budget is granted per code-verified atomic task, with no ceiling; the daily cap is the real ceiling |
 | Daily cap | Rolling 24h token cap across every agent call |
 | Large diffs | A diff over the review limit escalates instead of being silently truncated |
 | Modularity | Touching a file above 300 lines or 160 columns blocks the ticket (`src/modularity.ts`) |

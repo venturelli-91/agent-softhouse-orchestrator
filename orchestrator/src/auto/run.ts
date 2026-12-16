@@ -53,7 +53,7 @@ function planned(s: IdeaState) {
 // Settings of the orchestrator, not of the app: the dev cannot change them, so they are answered here. `app:` forces the dev.
 const ABOUT_ORCH = /\b(TOKEN_CAP_DAILY|TOKEN_BUDGET_TICKET|AUTO_MINUTES)\b|limite (diário |di[aá]rio )?de tokens|or[cç]amento de tokens|tokens? (cap|budget)\b/i;
 const WHERE = "Isso é configuração do orquestrador, não do app, então não mandei ao dev. Mude no workflow do `orch-inbox`, em `env:` do passo **Work**: " +
-  "`TOKEN_BUDGET_TICKET` (tokens por entrega), `TOKEN_CAP_DAILY` (tokens em 24 h) ou `AUTO_MINUTES` (minutos por execução). " +
+  "`TOKEN_BUDGET_TICKET` (tokens por tarefa verificada de uma entrega), `TOKEN_CAP_DAILY` (tokens em 24 h) ou `AUTO_MINUTES` (minutos por execução). " +
   "Veja `orchestrator/docs/18-autonomous-setup.md`. Se era um pedido para o app, escreva de novo começando com `app:`.";
 const cell = (s: string) => s.replace(/\s+/g, " ").replace(/\|/g, "\\|").trim();
 

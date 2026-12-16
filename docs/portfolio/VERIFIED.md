@@ -26,7 +26,7 @@ Checked against `main` as of 2026-11-17 (date only; all counts here, such as com
 | Worktree location | implied in repo | outside the repo (`ORCH_WORK`) | `orchestrator/README.md` (drop-in section) |
 | Forbidden paths | `.env*`, `.github/`, `orchestrator/`, keys | plus `.orchestrator.json` | `src/evidence.ts` |
 | Modularity guardrail | absent | 300 lines / 160 columns per touched file | `src/modularity.ts`; `src/dev-node.ts` |
-| Token budget scaling | "fixed ceiling" | one extra budget per verified task, max 7 | `src/flow-limits.ts` |
+| Token budget scaling | "fixed ceiling" | one extra budget per verified task, no ceiling (the daily cap bounds it) | `src/flow-limits.ts` |
 | Hotfix on infra-only symptom | always a P0 hotfix | `unreachable` / `timeout` only propose the rollback | `src/monitor.ts` |
 | Command deploy target validated | not yet proven | validated once on a local staging service, not hosted; `verify_deploy` and the staging→production promotion are covered by graph tests | `playbooks/2026-11-04-orchestrator-decisions.md`; `tests/graph.part4.int.test.ts` |
 | Unchanged and confirmed | | MAX_REVISIONS 3, MAX_ACTIVE_TICKETS 5, probe symptoms, summary cap 10 lines, `tickets/<id>.json` + `.lock`, `activeTickets` via `git worktree list`, `claude -p` flags, minimal env, no model names in `src/`, CI on Node 24 with `contents: read`, `FileSaver`, deploy shadow-binary check, `--tools/--allowedTools/--disallowedTools`, `verify_minutes` (0..60, default 5), production checks only GET/HEAD | `src/flow-limits.ts`; `src/probe.ts`; `src/ticket.ts`; `src/git-safe.ts`; `src/run-agent.ts`; `src/agent-env.ts`; `tests/run-agent.test.ts`; `.github/workflows/ci.yml`; `src/repo-config.ts` |

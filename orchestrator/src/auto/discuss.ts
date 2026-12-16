@@ -52,6 +52,22 @@ const questionsComment = (r: Round, n: number) =>
 const planComment = (body: string) =>
   `${body}\n\n---\n\n**Nada foi criado ainda.** Responda \`ok\` para eu começar, escreva o que mudar, ou \`cancelar\` para desistir.`;
 
+// A plan has no cap on deliveries, but a comment and a translation do: it goes in parts cut at headings, each under PART_CHARS.
+// ponytail: a single section past the limit is cut at line breaks; no plan section is near that today.
+const PART_CHARS = 20_000;
+export const planParts = (markdown: string, max = PART_CHARS): string[] => {
+  const parts: string[] = [];
+  let cur = "";
+  for (const line of markdown.split("\n")) {
+    if (cur && cur.length + line.length + 1 > max && (/^#{1,3} /.test(line) || cur.length > max)) {
+      parts.push(cur.trimEnd());
+      cur = "";
+    }
+    cur += `${line}\n`;
+  }
+  return [...parts, cur.trimEnd()].filter(Boolean);
+};
+
 export async function discuss(idea: Idea, known: Talk | null, said: Said, d: TalkDeps): Promise<Talked> {
   const t: Talk = known ? structuredClone(known) : { talking: true, idea, log: [], rounds: 0, open: [], seen: said.at };
   if (t.plan) t.plan = upgradePlan(t.plan);
@@ -92,7 +108,11 @@ export async function discuss(idea: Idea, known: Talk | null, said: Said, d: Tal
   const plan = await d.plan(t, free);
   if (free) return { do: "build", plan, idea: t.idea, approved: false };
   t.plan = plan;
-  d.say(planComment(await d.translate(planMarkdown(plan), t.idea)));
+  const parts = planParts(planMarkdown(plan));
+  for (const [i, part] of parts.entries()) {
+    const body = (parts.length > 1 ? `**Plano, parte ${i + 1} de ${parts.length}**\n\n` : "") + (await d.translate(part, t.idea));
+    d.say(i === parts.length - 1 ? planComment(body) : body);
+  }
   d.save(t);
   return { do: "wait" };
 }

@@ -8,7 +8,8 @@ You write an idea as an issue, from a phone. A GitHub Actions job asks what is m
 issue in the private inbox repo
   -> talk      up to 3 rounds of at most 5 questions, each with a recommended answer
   -> kickoff   one planner call: PRD, requirements and how each was settled, decision records with alternatives,
-               trade-offs, architecture, ordered backlog (at most 8) with goal, value, dependencies, scope and risks
+               trade-offs, architecture, ordered backlog (as many deliveries as the scope needs, each one
+               small) with goal, value, dependencies, scope and risks
   -> ok        the owner approves or corrects the PRD; nothing exists on GitHub before that
   -> repo      clone the existing one, or create a new one from the skeleton of its stack
   -> tickets   one at a time, each through the graph (spec, dev, review, QA, CI, merge)
@@ -78,6 +79,10 @@ The method comes from three skills (grilling, brainstorming, writing-plans), wri
 - **"decide por mim"** in the idea or in a comment skips what is left: no more questions, no approval.
 
 Measured effect: [22-discovery-evals.md](22-discovery-evals.md).
+
+## Size of a delivery
+
+The idea is the whole project; it is never too big. The backlog has no cap: each delivery is one user story or a slice of one, one behaviour end to end (about one route, table or screen with its tests, 3 or 4 criteria), and a story that needs more becomes several deliveries in order. Scope is never dropped to keep the list short. A small delivery leaves the model less to guess, so less to make up. Inside a delivery the graph splits the work again into tasks of one dev session each, and splits again what is left if the dev runs out of turns ([04-planner.md](04-planner.md)). The plan goes to the issue in parts of up to 20,000 characters, cut at headings and each translated on its own; only the last part asks for the `ok`. The planner still writes the whole plan in one answer, so the length of that answer is the real limit: deliveries stay the size of a story, and the graph splits each one into tasks.
 
 ## What it decides alone, after the ok
 

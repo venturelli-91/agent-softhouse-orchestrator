@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Plan } from "../src/auto/kickoff.ts";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { kickoff, Plan } from "../src/auto/kickoff.ts";
+import { registerExecutor } from "../src/run-agent.ts";
 import { commonFiles, Custom } from "../src/auto/skeleton.ts";
 import { ciFor, KNOWN } from "../src/auto/stacks.ts";
 import { isSafeCommand } from "../src/commands.ts";
@@ -83,13 +87,14 @@ test("the architecture flow is a Mermaid chart built by code, valid whatever the
   assert.ok(chart.includes('["Owner"]'), "a name only in the flow still gets a box");
 });
 
-test("a document past 150 lines is split into numbered parts, and the map lists every part", () => {
-  const many = Plan.parse({ ...deep, backlog: Array.from({ length: 8 }, (_, i) => ({ title: `Delivery ${i + 1}`, request: "r".repeat(20), criteria: Array.from({ length: 8 }, (_, j) => `criterion ${j} of ${i}`),
+test("a backlog takes as many deliveries as the scope needs, and a document past 150 lines is split into numbered parts the map lists", () => {
+  const many = Plan.parse({ ...deep, backlog: Array.from({ length: 30 }, (_, i) => ({ title: `Delivery ${i + 1}`, depends_on: i ? [i] : [], request: "r".repeat(20), criteria: Array.from({ length: 8 }, (_, j) => `criterion ${j} of ${i}`),
     failures: Array.from({ length: 5 }, (_, j) => ({ when: `case ${j}`, then: "it stops" })), scope_in: ["aaa", "bbb", "ccc"], scope_out: ["ddd", "eee"] })) });
   const docs = docsOf(many);
   assert.ok(!docs["docs/backlog.md"]);
   assert.ok(docs["docs/backlog-1.md"] && docs["docs/backlog-2.md"]);
-  assert.match(docs["docs/backlog-2.md"], /^# Backlog \(part 2 of \d\)/);
+  assert.equal(many.backlog.at(-1)?.depends_on[0], 29);
+  assert.match(docs["docs/backlog-2.md"], /^# Backlog \(part 2 of \d+\)/);
   for (const [f, text] of Object.entries(docs)) assert.ok(text.trimEnd().split("\n").length <= 150, f);
   assert.ok(docs["docs/README.md"].includes("(backlog-2.md)"));
 });
@@ -108,6 +113,9 @@ test("what the model writes cannot split a decision record, lose a doc from the 
   const cfg = RepoConfig.parse(JSON.parse(commonFiles({ text: "idea", repo: "", visibility: "private" }, p, KNOWN.python)[".orchestrator.json"]));
   for (const f of ["docs/backlog.md", "docs/testing.md", "docs/product/spec.md", "docs/README.md"]) assert.ok(cfg.project_docs.includes(f), f);
   assert.equal(upgradePlan(Plan.parse({ ...deep, backlog: [{ title: "S3 bucket upload", request: "do it", criteria: ["works"] }] })).backlog[0].title, "S3 bucket upload");
+  const deps = upgradePlan(Plan.parse({ ...deep, backlog: [{ title: "One", request: "do it", criteria: ["works"], depends_on: [1] },
+    { title: "Two", request: "do it", criteria: ["works"], depends_on: [1, 2, 99] }] })).backlog;
+  assert.deepEqual(deps.map((l) => l.depends_on), [[], [1]], "a line depends only on earlier lines");
 });
 
 test("a title the code cut stays valid when the plan is read again, and a request keeps its paragraphs", async () => {
@@ -117,4 +125,21 @@ test("a title the code cut stays valid when the plan is read again, and a reques
   assert.equal(twice.backlog[0].title, "D2: UI");
   assert.equal(twice.backlog[0].request, "first part\n\n- one\n- two");
   assert.equal(twice.backlog[0].criteria[0], "works well");
+});
+
+test("the kickoff asks for small deliveries, as many as the scope needs, and never cuts scope to keep the list short", async () => {
+  const home = mkdtempSync(join(tmpdir(), "kick-"));
+  let seen = "";
+  registerExecutor("kick-fake", { run: async (req) => ((seen = req.context), { output: plan, usage: { tokens_in: 1, tokens_out: 0, cache_read: 0, cache_create: 0, cost_usd: 0, turns: 1, ms: 1 } }) as never });
+  const keys = ["EXECUTOR", "ORCH_HOME"] as const;
+  const before = keys.map((k) => process.env[k]);
+  Object.assign(process.env, { EXECUTOR: "kick-fake", ORCH_HOME: home });
+  try {
+    await kickoff({ text: "a whole product", repo: "", visibility: "private" }, home, true);
+  } finally {
+    keys.forEach((k, i) => { if (before[i] === undefined) delete process.env[k]; else process.env[k] = before[i]; });
+  }
+  assert.match(seen, /as many as the scope needs; never leave scope out to keep the list short/);
+  assert.match(seen, /one user story, or a slice of one[\s\S]*one behaviour end to end/);
+  assert.doesNotMatch(seen, /At most 8/);
 });
