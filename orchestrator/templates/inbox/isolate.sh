@@ -49,8 +49,12 @@ fail() { echo "ISOLATION FAILED: $1" >&2; exit 1; }
 as_agent sudo -n true 2>/dev/null && fail "the agent user has sudo"
 # WSL: Windows programs run as the Windows user, and the Windows drives hold that user's files (18-autonomous-setup.md).
 compgen -G "/proc/sys/fs/binfmt_misc/WSLInterop*" >/dev/null && fail "WSL runs Windows programs: set [interop] enabled=false in /etc/wsl.conf"
-# Any drive, not only C: a mount whose source is a drive letter (C:\, D:\134...). WSL's own driver mounts are named otherwise.
-findmnt -rn -t 9p,drvfs,v9fs -o SOURCE | grep -qE '^[A-Za-z]:' && fail "a Windows drive is mounted: set [automount] enabled=false in /etc/wsl.conf"
+# Any drive, not only C:, by the mount (a drive letter in its source or path, or drvfs) and by what the agent user can read.
+# WSL's own driver mounts (/usr/lib/wsl) name neither.
+findmnt -rn -t 9p,drvfs,v9fs,virtiofs -o SOURCE,OPTIONS | grep -qE '^[A-Za-z]:|path=[A-Za-z]:|aname=drvfs' &&
+  fail "a Windows drive is mounted: set [automount] enabled=false in /etc/wsl.conf"
+# /mnt/wsl and /mnt/wslg are WSL's own (shared mounts, the GUI sockets), not Windows files.
+for m in /mnt/*/; do [ -d "$m" ] && [[ "$m" != /mnt/wsl/ && "$m" != /mnt/wslg/ ]] && as_agent ls "$m" >/dev/null 2>&1 && [ -n "$(as_agent ls -A "$m" 2>/dev/null)" ] && fail "the agent user reads $m"; done
 as_agent docker ps >/dev/null 2>&1 && fail "the agent user reaches docker"
 export ORCH_PROBE_SECRET="probe-$RANDOM$RANDOM"
 sleep 60 &
