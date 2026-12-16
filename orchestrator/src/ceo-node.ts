@@ -119,6 +119,8 @@ export const ceoApproval = async (t: T): Promise<Partial<T>> => {
     return { status: "retry", summary: t.summary_before_failure, history: h("retry") };
   // Any other escalation: the CEO instructs the dev (only if criteria already exist).
   if (!t.criteria.length) return { status: "aborted", history: h("aborted") };
+  // A spec that stopped on an error: the instruction rewrites the spec instead of sending the dev on without one.
+  if (t.failed_node === "spec") return { status: "respec", criteria: [...t.criteria, ...owned(r)], history: h("spec to rewrite") };
   return { status: "dev_failed", revisions: 0, summary: `CEO instructed: ${r}`.slice(0, 500), criteria: [...t.criteria, ...owned(r)], history: h("resumed") };
 };
 

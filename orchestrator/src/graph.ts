@@ -29,9 +29,9 @@ export { Brief, briefMarkdown, Ticket, DEV_RULES, devRules, partialWork, taskBlo
 const route = (ok: string, node: string) => (t: T) =>
   t.status === ok ? node : t.status === "dev_failed" && t.revisions < MAX_REVISIONS ? "dev" : "ceo_approval";
 const afterReview = (t: T) => (t.status === "design" ? "design" : route("qa", "qa")(t));
-// Adopted changes are already written: an ambiguous triage has nothing left to plan. An incident has no time for questions.
 // Adopted changes and incidents go straight to the dev: the code exists, or there is no time for a spec.
 const toWork = (t: T) => (t.specs && !t.adopt_tree && !t.incident ? "spec" : "dev");
+// Adopted changes are already written: an ambiguous triage has nothing left to plan. An incident has no time for questions.
 const afterTriage = (t: T) =>
   t.adopt_tree && t.status === "ambiguous"
     ? "dev"

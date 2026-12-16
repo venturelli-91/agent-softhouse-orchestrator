@@ -71,7 +71,8 @@ export const specSections = (s: DeliverySpec): string[] =>
   ].filter((x): x is string => !!x);
 
 const ROLE_NOTE = {
-  dev: "Follow it: write its tests first, with these exact files and names, and change the files it lists. A listed file you leave untouched needs its reason in `brief`. Nothing from its scope out.",
+  dev: "Follow it: write its tests first, with these exact files and names, and change the files it lists. A listed file you leave untouched needs its reason in `brief`. Nothing from its scope out. " +
+    "When the ticket is split into tasks, do only the part of the spec the current task covers; the last task completes it.",
   reviewer: "Check the diff against it: each listed test exists and checks what it says; each listed file changed, or `brief` says why not. Code for something in its scope out, or beyond the spec without a reason, rejects.",
   qa: "Check that each step of How to check is met by the change and its tests.",
   design: "Check the screens against its scope and decisions.",
@@ -90,7 +91,7 @@ export const specNode = guarded("spec", async (t) => {
       RULES,
       `CEO request: ${t.request}`,
       ticketData({ ...t, criteria: withoutSpecTests(t.criteria) }),
-      ...(t.delivery_spec ? [`Your previous spec of this ticket, which the owner answered (their answer is the last owner instruction above): rewrite it to follow them.\n\n${specSections(t.delivery_spec).join("\n\n")}`] : []),
+      ...(t.delivery_spec ? [`Your previous spec of this ticket, which the owner sent back: rewrite it, following every owner instruction above.\n\n${specSections(t.delivery_spec).join("\n\n")}`] : []),
       ...riskRules(t.flags),
       ...rulesBlock(t),
     ].join("\n\n"),
@@ -107,6 +108,7 @@ export const specNode = guarded("spec", async (t) => {
 });
 
 const DIR = "docs/specs";
+const WARN = "spec: ";
 // The number only orders the files; the title says what the delivery is.
 function nextPath(wt: string, title: string) {
   const dir = join(wt, DIR);
@@ -129,8 +131,8 @@ function assertInside(wt: string, rel: string) {
 // After the dev's verified commit and before docs and review. Never blocks: a problem becomes a docs warning.
 export function specDocNode(t: T): Partial<T> {
   if (!t.delivery_spec) return {};
+  const keep = t.docs_warnings.filter((w) => !w.startsWith(WARN));
   try {
-    assertInside(t.worktree, DIR);
     const spec_file = t.spec_file || nextPath(t.worktree, t.delivery_spec.title);
     const pages = paged(spec_file, t.delivery_spec.title, specSections(t.delivery_spec));
     for (const [p, text] of Object.entries(pages)) {
@@ -140,12 +142,12 @@ export function specDocNode(t: T): Partial<T> {
       writeFileSync(file, text);
     }
     sh(t.worktree, "--literal-pathspecs", "add", "--", ...Object.keys(pages));
-    if (!sh(t.worktree, "diff", "--cached", "--name-only")) return { spec_file };
+    if (!sh(t.worktree, "diff", "--cached", "--name-only")) return { spec_file, docs_warnings: keep };
     sh(t.worktree, "-c", "user.name=spec", "-c", "user.email=spec@orchestrator.local", "commit", "-q", "-m", `docs: add the spec of ${t.delivery_spec.title}`);
-    return { spec_file, history: log(t, "spec", `committed ${spec_file}`) };
+    return { spec_file, docs_warnings: keep, history: log(t, "spec", `committed ${spec_file}`) };
   } catch (e) {
     sh(t.worktree, "reset", "-q", "--hard", "HEAD");
     sh(t.worktree, "clean", "-fdq", "--", DIR);
-    return { docs_warnings: [...t.docs_warnings, `spec: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`] };
+    return { docs_warnings: [...keep, `${WARN}${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`] };
   }
 }

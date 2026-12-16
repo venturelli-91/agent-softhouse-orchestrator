@@ -1,12 +1,13 @@
 // Delivery spec: written before the dev from the code as it stands, given to dev, reviewer and QA, committed as docs/specs/<NN>-<title>.md.
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { git } from "../scripts/fixture.ts";
-import type { Req } from "../src/run-agent.ts";
-import { SPEC_TEST } from "../src/spec-node.ts";
+import { createFixture, git } from "../scripts/fixture.ts";
+import { NodeFailure, type Req } from "../src/run-agent.ts";
+import { DeliverySpec, SPEC_TEST, specDocNode } from "../src/spec-node.ts";
+import { Ticket } from "../src/ticket.ts";
 import { answer, BRIEF, commit, CRITERIA_TESTS, defaults, FLAGS, knobs, paused, start } from "./helpers/graph-harness.ts";
 
 const TEST = { file: "test/checkout.test.js", name: "checkout button", proves: "the button reads Submit order", fails_without: "the button still reads Buy" };
@@ -107,21 +108,46 @@ test("adopted changes skip the spec", async () => {
   await answer(g, "abort");
 });
 
-test("a docs/specs the dev made a symlink is refused and nothing is written outside the worktree", async (t) => {
+// Called directly: git on Windows does not commit a junction, but the dev can still leave one in the worktree.
+test("a docs/specs the dev made a link is refused and nothing is written outside the worktree", () => {
+  const root = mkdtempSync(join(tmpdir(), "spec-link-"));
   const outside = mkdtempSync(join(tmpdir(), "outside-"));
-  knobs.override.spec = () => spec();
-  knobs.override.dev = (req) => {
-    try {
-      mkdirSync(join(req.cwd, "docs"), { recursive: true });
-      symlinkSync(outside, join(req.cwd, "docs", "specs"), "junction");
-    } catch {}
-    commit(req.cwd, "agent-dev");
-    return { summary: "ok", brief: BRIEF, criteria_tests: [...CRITERIA_TESTS, ...linkAll(req)] };
-  };
-  const g = await start("T-1", undefined, { specs: true });
-  if (!lstatSync(join(wt(g.r), "docs", "specs"), { throwIfNoEntry: false })?.isSymbolicLink()) return t.skip("cannot create symlinks here");
+  const repo = createFixture(root);
+  mkdirSync(join(repo, "docs"));
+  symlinkSync(outside, join(repo, "docs", "specs"), "junction");
+  const t = Ticket.parse({ id: "T-1", request: "p", worktree: repo, base: git(repo, "rev-parse", "HEAD"), delivery_spec: DeliverySpec.parse(spec()) });
+  const r = specDocNode(t);
   assert.deepEqual(readdirSync(outside), []);
-  assert.ok((g.r as { docs_warnings: string[] }).docs_warnings.some((w) => /^spec: .*symlink/.test(w)));
-  assert.ok(!existsSync(join(outside, "01-rename-the-checkout-button.md")));
+  assert.deepEqual(r.docs_warnings, ["spec: docs/specs is a symlink"]);
+});
+
+test("specs already in the repo keep their files and the new one takes the next number, without a warning", async () => {
+  knobs.afterFixture = (repo) => {
+    mkdirSync(join(repo, "docs", "specs"), { recursive: true });
+    writeFileSync(join(repo, "docs", "specs", "01-old.md"), "# Old\n");
+    git(repo, "add", "-A");
+    git(repo, "commit", "-qm", "an earlier spec");
+  };
+  knobs.override.spec = () => spec();
+  knobs.override.dev = (req) => (commit(req.cwd, "agent-dev"), { summary: "ok", brief: BRIEF, criteria_tests: [...CRITERIA_TESTS, ...linkAll(req)] });
+  const g = await start("T-1", undefined, { specs: true });
+  assert.deepEqual(readdirSync(join(wt(g.r), "docs/specs")).sort(), ["01-old.md", "02-rename-the-checkout-button.md"]);
+  assert.deepEqual((g.r as { docs_warnings: string[] }).docs_warnings.filter((w) => w.startsWith("spec: ")), []);
   await answer(g, "abort");
+});
+
+test("an instruction given after the spec stopped on an error rewrites the spec instead of skipping it", async () => {
+  let n = 0;
+  knobs.override.spec = () => {
+    if (n++ === 0) throw new NodeFailure("spec: timeout");
+    return spec();
+  };
+  knobs.override.dev = (req) => (commit(req.cwd, "agent-dev"), { summary: "ok", brief: BRIEF, criteria_tests: [...CRITERIA_TESTS, ...linkAll(req)] });
+  watch();
+  const g = await start("T-1", undefined, { specs: true });
+  assert.equal(paused(g.r)?.type, "escalation");
+  const r = await answer(g, "keep it small");
+  assert.match(seen.spec.at(-1)!, /Owner instruction: keep it small/);
+  assert.ok(knobs.calls.indexOf("dev") > knobs.calls.lastIndexOf("spec"));
+  assert.equal(paused(r)?.type, "approval");
 });
