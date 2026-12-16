@@ -28,7 +28,7 @@ never asks.
   and splits only what is left of the current task (or of the whole ticket, if it had no tasks)
   into 2 or more smaller tasks. Earlier and later tasks stay the same.
 - A task made by `resplit` that runs out of turns again is split again, as many times as it takes.
-  Only the token caps stop it: the ticket budget and `TOKEN_CAP_DAILY`.
+  Only the token caps stop it: the ticket budget and `TOKEN_CAP_DAILY` (when set).
 - The CEO is asked only when the dev runs out of turns on a revision or on adopted code.
   The message says to answer with a smaller scope or to raise `TURNS_DEV`. `orch auto` holds such
   an escalation without its automatic retry, because the same work with the same turns fails the same way.
