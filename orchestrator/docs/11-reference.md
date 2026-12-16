@@ -39,8 +39,8 @@ Every `orch <command>` is `npm run orch -- <command>`, run from `orchestrator/`.
 |---|---|
 | `AGENTS_DIR` | Role prompts; default `agents/` (bundled, the single prompt source). Point it elsewhere to use your own roles; pointing it at the `.claude/agents` pointer stubs fails loudly. |
 | `MODEL_*`, `EFFORT_*`, `TURNS_*` | Per role (e.g. `MODEL_REVIEWER`, `TURNS_DEV`). Lookup: `X_<ROLE>`, then `X_DEFAULT`; throws if both are missing. `TURNS` 0 = no turn limit (the `.env.example` default). `.env.example` runs the read-only nodes on a cheaper model. `MODEL_DOCS` and `TURNS_DOCS` tune the docs agent. A P0 or incident ticket prefers `X_CRITICAL` between the role and the default, so critical work runs on the strongest model (`MODEL_CRITICAL`). |
-| `TOKEN_BUDGET_TICKET` | Token budget per ticket (`.env.example`: 400000). Unset is a hard error (fail closed); the cap is multiplied by 1 + verified tasks, with no ceiling (tasks have no cap), so `TOKEN_CAP_DAILY` is the real ceiling. |
-| `TOKEN_CAP_DAILY` | Rolling 24h cap over every agent call on the subscription, counting each attempt that reports usage (`.env.example`: 1500000); stops with an escalation, `orch status` shows usage. Unset means no cap and no ledger. Tune to your plan. |
+| `TOKEN_BUDGET_TICKET` | Token budget per ticket (`.env.example`: 0, no budget). Unset is a hard error (fail closed); a positive cap is multiplied by 1 + verified tasks, with no ceiling (tasks have no cap). |
+| `TOKEN_CAP_DAILY` | Rolling 24h cap over every agent call on the subscription, counting each attempt that reports usage (off in `.env.example`); stops with an escalation, `orch status` shows usage. Unset means no cap and no ledger. Tune to your plan. |
 | `NOTIFY_URL` | Plain-text POST when a ticket waits for you (e.g. an ntfy.sh topic on your phone). |
 | `EXECUTOR` | Only built-in value is `claude-subscription` (default; uses the Claude Code login, no key). Anything else fails with `unknown EXECUTOR: <name>`. |
 | `DEEPSEEK_*` | Read-only roles on DeepSeek for the repos you list; off while `DEEPSEEK_ROLES` is empty. See [15-deepseek.md](15-deepseek.md). |

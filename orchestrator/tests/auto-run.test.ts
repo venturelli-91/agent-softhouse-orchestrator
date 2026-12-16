@@ -11,7 +11,7 @@ import { Ticket, type T } from "../src/ticket.ts";
 const issue = { number: 7, title: "List", body: "", author: { login: "ana" }, labels: [], comments: [] };
 const line = (title: string) => ({ title, request: `do ${title}`, criteria: ["it works"] });
 const plan = Plan.parse({ name: "my-list", stack: "web" as const, stack_why: "It opens in a browser", problem: "ppp", users: "uuu", scope_in: ["a list"], scope_out: [], stories: [], decisions: [{ title: "Where it runs", context: "one user", decision: "Browser", why: "simple" }], backlog: [line("one"), line("two")] });
-const fresh = (): IdeaState => ({ slug: "ana/my-list", dir: "d", created: false, plan: structuredClone(plan), at: 0, held: "", seen: "", retried: [] });
+const fresh = (): IdeaState => ({ slug: "ana/my-list", dir: "d", created: false, plan: structuredClone(plan), at: 0, held: "", seen: "" });
 const none = { answer: "", note: "", noteAt: "", at: "" };
 const ans = (answer: string) => ({ ...none, answer, at: "t9" });
 
@@ -76,11 +76,12 @@ test("the owner's text reaches the dev as an instruction, and one answer is used
   assert.deepEqual(answers(w.calls), ["use blue"]);
 });
 
-test("a node error is retried once and then waits", async () => {
+test("a node error is retried every time; a run that keeps failing ends and the next run goes on", async () => {
   const boom = { type: "escalation", status: "escalated", failed_node: "qa", reason: "qa: timeout" };
-  const w = world({ "I7-1": [boom, boom] });
-  assert.equal(await conduct(issue, null, none, w.deps), "waiting");
-  assert.deepEqual(answers(w.calls), ["retry"]);
+  const w = world({ "I7-1": Array.from({ length: 30 }, () => boom) });
+  assert.equal(await conduct(issue, null, none, w.deps), "later");
+  assert.deepEqual(answers(w.calls), Array.from({ length: 20 }, () => "retry"));
+  assert.equal(w.state().held, "");
 });
 
 test("a usage limit stops quietly and the next run continues the same ticket", async () => {
@@ -249,9 +250,9 @@ test("an instruction is not given as a discovery answer, and a cancel does not l
   assert.ok(v.calls.some((c) => c[0] === "run" && c[5] === "I7-2"), "the next delivery still starts");
 });
 
-test("a graph that never stops asking ends as a wait", async () => {
+test("a graph that never stops asking ends the run without waiting for the owner", async () => {
   const w = world({ "I7-1": Array.from({ length: 40 }, () => ({ type: "host_review" })) });
-  assert.equal(await conduct(issue, null, none, w.deps), "waiting");
+  assert.equal(await conduct(issue, null, none, w.deps), "later");
 });
 
 const form = (idea: string, repo: string, vis: string) => `### Ideia\n\n${idea}\n\n### Repositório\n\n${repo}\n\n### Visibilidade\n\n${vis}`;

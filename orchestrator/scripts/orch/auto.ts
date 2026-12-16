@@ -128,7 +128,7 @@ export async function auto(c: Ctx) {
         start: async () => {
           if (agreed?.do !== "build") throw new Error("no plan to build");
           const { idea, plan, approved } = agreed;
-          const state = { at: 0, held: "", seen: "", retried: [], approved };
+          const state = { at: 0, held: "", seen: "", approved };
           if (idea.repo) {
             const slug = `${owner}/${idea.repo}`;
             const at = join(apps, idea.repo);

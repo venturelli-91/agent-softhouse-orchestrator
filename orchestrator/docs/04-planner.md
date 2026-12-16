@@ -30,11 +30,9 @@ never asks.
   into 2 or more smaller tasks. Earlier and later tasks stay the same.
 - A task made by `resplit` that runs out of turns again is split again, as many times as it takes.
   Only the token caps stop it: the ticket budget and `TOKEN_CAP_DAILY` (when set).
-- Two timeouts in a row go to the CEO: that is a hanging command (watch mode, a server, a prompt), not size, and a
-  timed-out run reports no usage, so no cap counts it.
-- The CEO is also asked when the dev runs out of turns on a revision or on adopted code.
-  The message says to answer with a smaller scope. `orch auto` holds such
-  an escalation without its automatic retry, because the same work with the same turns fails the same way.
+- The CEO is asked only when the dev runs out of turns on a revision or on adopted code; `orch auto` answers `retry`.
+- `.env.example` sets no turn limit, no ticket budget and no daily cap: only the subscription's usage limit stops the work.
+  A hanging command (watch mode, a server) is split again on every timeout, and a timed-out run reports no usage.
 
 ## Tests (fake nodes)
 

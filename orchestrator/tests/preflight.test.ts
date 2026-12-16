@@ -35,6 +35,8 @@ test("preflight names the config file and field before anything else is read", (
 test("preflight names each missing variable", () => {
   const r = repo();
   assert.throws(() => preflight(r, { ...full, TOKEN_BUDGET_TICKET: undefined }, home), /missing env: TOKEN_BUDGET_TICKET/);
+  assert.throws(() => preflight(r, { ...full, TOKEN_BUDGET_TICKET: "abc" }, home), /missing env: TOKEN_BUDGET_TICKET/);
+  preflight(r, { ...full, TOKEN_BUDGET_TICKET: "0" }, home);
   assert.throws(() => preflight(r, { ...full, MODEL_DEFAULT: undefined }, home), /missing env: MODEL_TRIAGE or MODEL_DEFAULT/);
   assert.throws(() => preflight(r, { ...full, EFFORT_DEFAULT: undefined }, home), /missing env: EFFORT_TRIAGE or EFFORT_DEFAULT/);
   assert.throws(() => preflight(r, { ...full, TURNS_DEFAULT: undefined }, home), /missing env: TURNS_TRIAGE or TURNS_DEFAULT/);
