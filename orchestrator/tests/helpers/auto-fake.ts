@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import "./cli-fake.ts";
-import { commit, defaults, BRIEF, CRITERIA_TESTS, FLAGS } from "./fakes.ts";
+import { commit, defaults, BRIEF, CRITERIA_TESTS, FLAGS, specLinks } from "./fakes.ts";
 
 const root = process.env.FAKE_GITHUB!;
 const bare = join(root, "remote.git");
@@ -56,4 +56,4 @@ defaults.planner = (req) =>
     : defaults.triage!(req);
 // The second delivery touches permissions, so it must wait for the owner.
 defaults.triage = () => ({ title: "t", priority: "P2", specialty: "frontend", clear: true, flags: { ...FLAGS, touches_permissions: n() > 1 }, criteria: ["button says Submit order"], summary: "ok" });
-defaults.dev = (req) => (commit(req.cwd, "agent-dev", "checkout.html", `<button>Submit order</button><!-- ${n()} -->\n`), { summary: "ok", brief: BRIEF, criteria_tests: CRITERIA_TESTS });
+defaults.dev = (req) => (commit(req.cwd, "agent-dev", "checkout.html", `<button>Submit order</button><!-- ${n()} -->\n`), { summary: "ok", brief: BRIEF, criteria_tests: [...CRITERIA_TESTS, ...specLinks(req)] });

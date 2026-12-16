@@ -48,9 +48,10 @@ test("an issue becomes merged PRs, a risky one waits for the owner, and their ok
     talk("ana", "ok");
 
     const first = auto();
-    assert.deepEqual(first.db.prs.map((p: { state: string }) => p.state), ["MERGED", "OPEN"], `${first.out}\n${first.said}`);
+    // The second delivery touches permissions: in a live app it waits at its spec, before any code.
+    assert.deepEqual(first.db.prs.map((p: { state: string }) => p.state), ["MERGED"], `${first.out}\n${first.said}`);
     assert.match(first.said, /Comecei pela entrega 1 de 2/);
-    assert.match(first.said, /\*\*2\/2 Second\*\* espera você[\s\S]*permissions[\s\S]*pull\/2/);
+    assert.match(first.said, /\*\*2\/2 Second\*\* espera você[\s\S]*risky spec: permissions/);
     assert.match(first.db.prs[0].body, /unattended/);
     assert.doesNotMatch(first.db.prs[0].body, /approved by a human/);
 
@@ -68,12 +69,15 @@ test("an issue becomes merged PRs, a risky one waits for the owner, and their ok
     const quiet = auto();
     assert.equal(quiet.db.issue.comments.length, first.db.issue.comments.length, quiet.out);
 
-    quiet.db.issue.comments.push({ author: { login: "eve" }, body: "ok", createdAt: String(quiet.db.issue.comments.length).padStart(3, "0") });
-    writeFileSync(file, JSON.stringify(quiet.db));
-    assert.equal(auto().db.prs[1].state, "OPEN", "a stranger's ok must not count");
+    talk("eve", "ok");
+    assert.equal(auto().db.prs.length, 1, "a stranger's ok must not count");
 
-    quiet.db.issue.comments.push({ author: { login: "ana" }, body: "ok", createdAt: String(quiet.db.issue.comments.length).padStart(3, "0") });
-    writeFileSync(file, JSON.stringify(quiet.db));
+    talk("ana", "ok");
+    const coded = auto();
+    assert.deepEqual(coded.db.prs.map((p: { state: string }) => p.state), ["MERGED", "OPEN"], `${coded.out}\n${coded.said}`);
+    assert.match(coded.said, /\*\*2\/2 Second\*\* espera você[\s\S]*Motivo:\*\* risk: permissions[\s\S]*pull\/2/);
+
+    talk("ana", "ok");
     const last = auto();
     assert.deepEqual([last.db.prs[1].state, last.db.issue.state], ["MERGED", "CLOSED"], `${last.out}\n${last.said}`);
   } finally {

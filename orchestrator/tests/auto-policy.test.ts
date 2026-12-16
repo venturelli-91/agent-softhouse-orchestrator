@@ -118,3 +118,11 @@ test("a new repository is private unless the owner asked for public", () => {
   assert.equal(created("private"), "api -X POST user/repos -f name=shop -F private=true");
   assert.equal(created("public"), "api -X POST user/repos -f name=shop -F private=false");
 });
+
+test("a spec goes on by default and waits in a live app when a decision or the ticket is risky", () => {
+  const risky = [{ title: "Drop the old table", decision: "drop it", why: "unused", risky: true }];
+  assert.deepEqual(decide({ type: "spec", decisions: [{ ...risky[0], risky: false }] }, ctx()), approve);
+  assert.match(JSON.stringify(decide({ type: "spec", decisions: risky }, ctx())), /hold.*Drop the old table/);
+  assert.equal(decide({ type: "spec" }, ctx({ risks: ["permissions"] })).do, "hold");
+  assert.deepEqual(decide({ type: "spec", decisions: risky }, ctx({ live: false })), approve);
+});

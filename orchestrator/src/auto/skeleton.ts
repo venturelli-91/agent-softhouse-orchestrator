@@ -17,7 +17,7 @@ import { ciFor, KNOWN, type Stack, UV_VERSION } from "./stacks.ts";
 // The owner studies the notes in their own language; everything else in the repository is in English.
 export const LESSONS_LANGUAGE = "pt-BR";
 // ponytail: the docs node may edit only the files listed, at most 30, so a later delivery cannot add a doc; project_docs needs folder entries for that.
-const settings = (s: Stack, docs: string[]) => ({ test: s.test, install: s.install, merge: "auto", publisher: "github", project_docs: ["README.md", ...docs.sort((a, b) => +a.startsWith("docs/decisions/") - +b.startsWith("docs/decisions/"))].slice(0, 30), lessons: LESSONS_LANGUAGE });
+const settings = (s: Stack, docs: string[]) => ({ test: s.test, install: s.install, merge: "auto", publisher: "github", project_docs: ["README.md", ...docs.sort((a, b) => +a.startsWith("docs/decisions/") - +b.startsWith("docs/decisions/"))].slice(0, 30), lessons: LESSONS_LANGUAGE, specs: true });
 
 export function commonFiles(idea: Idea, p: Plan, s: Stack): Record<string, string> {
   const docs = kickoffDocs(idea, p, s.about, s.testing);

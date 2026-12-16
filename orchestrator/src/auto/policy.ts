@@ -1,5 +1,6 @@
 // The answer `orch auto` gives to each pause of the graph, or why the ticket waits for the owner. Pure: no model, no I/O.
-export type Pause = { type: string; reason?: string | null; manual_criteria?: string[]; test_alerts?: string[]; questions?: { question: string; default: string }[] };
+export type Pause = { type: string; reason?: string | null; manual_criteria?: string[]; test_alerts?: string[]; questions?: { question: string; default: string }[];
+  decisions?: { title: string; decision: string; why: string; risky: boolean }[] };
 export type Context = {
   risks: string[];
   live: boolean; // false only for an app this orchestrator created that has no deploy yet
@@ -25,6 +26,11 @@ export function decide(p: Pause, c: Context): Decision {
       const unproven = [...(p.manual_criteria ?? []), ...(p.test_alerts ?? [])];
       if (unproven.length) return hold(`not proven by a test: ${unproven.join("; ")}`);
       return c.live && c.risks.length ? hold(`risk: ${c.risks.join(", ")}`) : approve;
+    }
+    // Before any code: a risky choice in a live app waits; otherwise the spec goes on and its decisions are told on the issue.
+    case "spec": {
+      const why = [...c.risks, ...(p.decisions ?? []).filter((d) => d.risky).map((d) => d.title)];
+      return c.live && why.length ? hold(`risky spec: ${why.join(", ")}`) : approve;
     }
     case "escalation":
       if (LIMIT.test(p.reason ?? "")) return { do: "later", why: "usage limit reached" };
