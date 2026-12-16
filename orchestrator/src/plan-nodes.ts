@@ -28,7 +28,7 @@ const teamNote = (t: T) => (t.specialties.length < SPECIALTIES.length ? [`Specia
 // One task = what one dev session finishes: read the code, write the failing test, make it pass, run the suite, commit.
 const fits = () => {
   const turns = devTurns();
-  return turns ? `Each task must fit one dev session of at most ${turns} turns, about one test and one route, table or screen each. ` : "";
+  return `Each task must fit one dev session${turns ? ` of at most ${turns} turns` : ""}, about one test and one route, table or screen each. `;
 };
 export const splitRule = () =>
   "`split`: if the work needs more than one small commit (several layers, several routes or tables, or roughly more than 10 files), " +
