@@ -108,15 +108,9 @@ const firstPass = (t: T) => {
 
 // Out of turns on the first pass: the planner splits what is left instead of running the same work again.
 // A task the planner made is split again, until it fits or a token cap stops it. A revision or adopted code goes to the CEO.
-// Two timeouts in a row are a hanging command (watch mode, a server, a prompt), not size: splitting would not end it, and a
-// timed-out run reports no usage, so no cap would count it.
 const outOfTurns = (t: T, e: TurnLimit): Partial<T> => {
   if (t.adopt_tree || !firstPass(t)) return escalate(t, "dev", `${RAN_OUT} on a revision or on adopted code. ${NARROW}`, e.usage);
-  const timeout = e.message.endsWith("timeout");
-  const last = t.history.filter((h) => h.node === "dev").at(-1)?.result ?? "";
-  if (timeout && last.startsWith(`${RAN_OUT} (timeout)`))
-    return escalate(t, "dev", `the dev timed out twice in a row: a command may hang (watch mode, a server, a prompt). ${NARROW}`, e.usage);
-  return { status: "resplit", history: log(t, "dev", `${RAN_OUT}${timeout ? " (timeout)" : ""}: the planner splits the rest`, e.usage) };
+  return { status: "resplit", history: log(t, "dev", `${RAN_OUT}: the planner splits the rest`, e.usage) };
 };
 
 export const dev = guarded("dev", async (t) => {

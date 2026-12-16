@@ -205,18 +205,18 @@ test("a middle task out of turns is replaced by its smaller tasks, even after an
   assert.match(ctxs[4], /Task 4 of 4[\s\S]*three/);
 });
 
-test("a dev timeout splits like max_turns; two timeouts in a row are a hang and go to the CEO", async () => {
+test("a dev timeout splits like max_turns, again and again, without asking the CEO", async () => {
   let n = 0;
-  knobs.override.dev = () => {
-    n++;
-    throw new TurnLimit("dev: timeout");
+  knobs.override.dev = (req) => {
+    if (++n <= 2) throw new TurnLimit("dev: timeout");
+    commit(req.cwd, "agent-dev");
+    return { summary: "ok", brief: BRIEF, criteria_tests: n < 5 ? [] : [{ criterion: "button says Submit order", test: "test/checkout.test.js::checkout button" }] };
   };
-  knobs.override.planner = () => ({ split: ["tenants table", "login route"], summary: "ok" });
+  const splits = [["tenants table", "login route"], ["tenants schema", "tenants rls"]];
+  knobs.override.planner = () => ({ split: splits.shift(), summary: "ok" });
   const g = await start();
-  assert.equal(paused(g.r)?.type, "escalation");
-  assert.match(String(paused(g.r)?.reason), /timed out twice in a row: a command may hang/);
-  assert.equal(knobs.calls.filter((c) => c === "planner").length, 1);
-  assert.equal(n, 2);
+  assert.equal(paused(g.r)?.type, "approval");
+  assert.equal(knobs.calls.filter((c) => c === "planner").length, 2);
 });
 
 test("a revision out of turns goes to the CEO, not to a split", async () => {

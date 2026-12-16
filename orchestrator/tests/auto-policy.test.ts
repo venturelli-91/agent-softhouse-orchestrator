@@ -7,7 +7,7 @@ import { newDependencies, riskReasons } from "../src/auto/risk.ts";
 import { FLAGS } from "./helpers/fakes.ts";
 import { publishNew } from "../src/auto/repo.ts";
 
-const ctx = (over: Partial<Context> = {}): Context => ({ risks: [], live: true, retried: false, failedNode: false, ...over });
+const ctx = (over: Partial<Context> = {}): Context => ({ risks: [], live: true, ...over });
 const approve = { do: "answer", answer: "approve" };
 
 test("a common ticket is approved and a risky one waits, unless the new app is not live yet", () => {
@@ -24,13 +24,12 @@ test("discovery takes the defaults, host files run, no change closes", () => {
   for (const type of ["discovery", "host_review", "no_change"]) assert.deepEqual(decide({ type }, ctx({ risks: ["cost"] })), approve);
 });
 
-test("an escalation gets one retry after a node error, waits after that, and a usage limit is left for later", () => {
-  assert.deepEqual(decide({ type: "escalation", reason: "qa: timeout" }, ctx({ failedNode: true })), { do: "answer", answer: "retry" });
-  assert.equal(decide({ type: "escalation", reason: "qa: timeout" }, ctx({ failedNode: true, retried: true })).do, "hold");
-  assert.equal(decide({ type: "escalation", reason: "cap of 2 attempts reached" }, ctx()).do, "hold");
-  assert.equal(decide({ type: "escalation", reason: "dev: the dev ran out of turns on a revision or on adopted code. x" }, ctx({ failedNode: true })).do, "hold");
-  assert.equal(decide({ type: "escalation", reason: "dev: error_max_turns (max_turns)" }, ctx({ failedNode: true })).do, "hold");
-  assert.equal(decide({ type: "escalation", reason: "dev: daily token cap reached (9 >= 9)" }, ctx({ failedNode: true })).do, "later");
+test("every escalation is retried, with no cap; only a usage limit is left for later", () => {
+  const retry = { do: "answer", answer: "retry" };
+  for (const reason of ["qa: timeout", "cap of 2 attempts reached", "dev: the dev ran out of turns on a revision or on adopted code. x", "dev: error_max_turns (max_turns)"])
+    assert.deepEqual(decide({ type: "escalation", reason }, ctx()), retry);
+  assert.equal(decide({ type: "escalation", reason: "dev: daily token cap reached (9 >= 9)" }, ctx()).do, "later");
+  assert.equal(decide({ type: "escalation", reason: "You've hit your usage limit" }, ctx()).do, "later");
   assert.equal(decide({ type: "something new" }, ctx()).do, "hold");
 });
 

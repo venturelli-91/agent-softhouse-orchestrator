@@ -8,7 +8,7 @@ const GRAPH_ROLES: Role[] = ["triage", "discovery", "planner", "dev", "reviewer"
 
 export function preflight(repo: string, env: Env = process.env, home?: string): void {
   const config = loadRepoConfig(repo, "HEAD", home);
-  if (!Number(env.TOKEN_BUDGET_TICKET)) throw new NodeFailure("missing env: TOKEN_BUDGET_TICKET");
+  if (!env.TOKEN_BUDGET_TICKET?.trim()) throw new NodeFailure("missing env: TOKEN_BUDGET_TICKET");
   if ((env.EXECUTOR ?? "claude-subscription") === "claude-subscription")
     for (const role of [...GRAPH_ROLES, ...(config.lessons ? ["lessons" as const] : []), ...(config.specs ? ["spec" as const] : [])]) for (const name of ["MODEL", "EFFORT", "TURNS"] as const) readEnv(name, role, env);
   deepseekConfig(env);

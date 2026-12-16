@@ -95,7 +95,7 @@ The idea is the whole project; it is never too big. The backlog has no cap: each
 | `approval` with a criterion no test proves | waits, also in a new app |
 | `host_review` | approves, because the machine is thrown away; the files still count as a risk |
 | `no_change` | closes |
-| `escalation` | one `retry` after a node error, then waits; a usage limit is left for the next run |
+| `escalation` | `retry`, every time, with no cap; a usage limit is left for the next run. After 20 pauses in one run, the run ends and the next one goes on |
 
 **Risk** is a triage flag (schema, permissions, public API, external integration, cost, security) **or** a sign in the diff (migrations, auth, host files, a new dependency). The diff check is there because a model sets the flags.
 

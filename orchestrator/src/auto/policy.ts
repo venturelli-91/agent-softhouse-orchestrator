@@ -4,14 +4,10 @@ export type Pause = { type: string; reason?: string | null; manual_criteria?: st
 export type Context = {
   risks: string[];
   live: boolean; // false only for an app this orchestrator created that has no deploy yet
-  retried: boolean; // this pause already got its one retry
-  failedNode: boolean; // a node stopped on an error, so `retry` runs just that node
 };
 export type Decision = { do: "answer"; answer: string } | { do: "hold"; why: string } | { do: "later"; why: string };
 
 export const LIMIT = /daily token cap|usage limit|hit your .*limit/i;
-// The planner already split what it could: running the same work with the same turns fails the same way.
-const OUT_OF_TURNS = /ran out of turns|max_turns/;
 const hold = (why: string): Decision => ({ do: "hold", why });
 const approve: Decision = { do: "answer", answer: "approve" };
 
@@ -36,7 +32,9 @@ export function decide(p: Pause, c: Context): Decision {
     }
     case "escalation":
       if (LIMIT.test(p.reason ?? "")) return { do: "later", why: "usage limit reached" };
-      return c.failedNode && !c.retried && !OUT_OF_TURNS.test(p.reason ?? "") ? { do: "answer", answer: "retry" } : hold(p.reason ?? "escalated");
+      // No other stop: the owner wants work to go on until the plan's usage limit. `retry` reruns a failed node, and any
+      // other escalation (a cap of revisions) resumes the dev.
+      return { do: "answer", answer: "retry" };
     default:
       return hold(`unknown pause: ${p.type}`);
   }

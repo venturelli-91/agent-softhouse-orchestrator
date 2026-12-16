@@ -16,7 +16,6 @@ export type IdeaState = {
   seen: string; // date of the last owner comment already used
   note?: string; // what the owner asked that no ticket has received yet; the ticket under way takes it at its next step
   approved?: boolean; // the owner already read this plan and said ok
-  retried: string[]; // `<ticket>:<node>` that already got the one retry
 };
 export type Ticketed = { ticket: T; pending?: Pause };
 export type Deps = {
@@ -34,7 +33,7 @@ export type Deps = {
 };
 export type Outcome = "done" | "waiting" | "later";
 
-const MAX_STEPS = 20; // pauses one ticket may go through in a run: a loop must end even if the graph keeps asking
+const MAX_STEPS = 20; // pauses one ticket may go through in a run, then the run ends and the next one continues
 const prOf = (t: T) => t.evidence.find((e) => e.startsWith("pr:") && e !== "pr:none")?.slice(3) ?? "";
 const bullets = (items: string[]) => items.map((i) => `- ${i}`).join("\n");
 
@@ -192,7 +191,8 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
     }
 
     for (let step = 0; !DONE.includes(cur.ticket.status); step++) {
-      if (step >= MAX_STEPS) return wait("loop", `**${name}** parou depois de ${MAX_STEPS} passos sem terminar. ${HOW}`);
+      // The next scheduled run goes on from here: a long ticket is not a reason to wait for the owner.
+      if (step >= MAX_STEPS) return "later";
       // The owner answered an error, not the pause the ticket may be at now: that pause is judged and shown on its own.
       if (state.held && state.held !== cur.pending?.type) {
         if (!reply) return "waiting";
@@ -225,9 +225,8 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
         gave = state.note;
         args = ["approve", id, ownerAnswer(gave, cur.pending.type)];
       } else {
-        const key = `${id}:${cur.ticket.failed_node}`;
         const risks = d.risks(cur.ticket);
-        let v = decide(cur.pending, { risks, live: d.live(state), retried: state.retried.includes(key), failedNode: cur.ticket.status === "escalated" && !!cur.ticket.failed_node });
+        let v = decide(cur.pending, { risks, live: d.live(state) });
         // The limit that stopped an earlier run may be over: try once per run. If it is not, the command refuses and this run ends.
         if (v.do === "later" && resumed && step === 0) v = { do: "answer", answer: "retry" };
         if (v.do === "later") return "later";
@@ -236,7 +235,6 @@ export async function conduct(issue: Issue, known: IdeaState | null, said: Said,
           const spec = cur.pending.decisions?.length && `**Decisões da spec:**\n${choices(cur.pending)}`;
           return wait(cur.pending.type, [`**${name}** espera você.`, `**Motivo:** ${v.why}`, spec, pr && `**PR:** ${pr}`, cur.ticket.explanation, HOW].filter(Boolean).join("\n\n"));
         }
-        if (v.answer === "retry" && !LIMIT.test(cur.pending.reason ?? "")) state.retried.push(key);
         if (cur.pending.questions?.length)
           d.say(`**${name}**: segui com estas respostas. Comente se quiser mudar.\n\n${bullets(cur.pending.questions.map((q) => `${q.question} → **${q.default}**`))}`);
         if (cur.pending.decisions?.length) d.say(`**${name}**: a spec decidiu assim. Comente se quiser mudar.\n\n${choices(cur.pending)}`);
