@@ -166,18 +166,22 @@ test("a dev out of turns makes the planner split what is left, and the smaller t
   assert.match(ctxs[1], /Task 2 of 2[\s\S]*login route/);
 });
 
-test("a task the planner already split that runs out of turns again goes to the CEO, not to another split", async () => {
+test("a task the planner made that runs out of turns again is split again, without asking the CEO", async () => {
+  const ctxs: string[] = [];
   let n = 0;
-  knobs.override.dev = () => {
-    n++;
-    throw new TurnLimit("dev: error_max_turns (max_turns)");
+  knobs.override.dev = (req) => {
+    if (++n <= 2) throw new TurnLimit("dev: error_max_turns (max_turns)");
+    ctxs.push(req.context);
+    commit(req.cwd, "agent-dev");
+    return { summary: "ok", brief: BRIEF, criteria_tests: n < 5 ? [] : [{ criterion: "button says Submit order", test: "test/checkout.test.js::checkout button" }] };
   };
-  knobs.override.planner = () => ({ split: ["tenants table", "login route"], summary: "ok" });
+  const splits = [["tenants table", "login route"], ["tenants schema", "tenants rls"]];
+  knobs.override.planner = () => ({ split: splits.shift(), summary: "ok" });
   const g = await start();
-  assert.equal(paused(g.r)?.type, "escalation");
-  assert.match(String(paused(g.r)?.reason), /ran out of turns, even after the planner split it: tenants table/);
-  assert.equal(knobs.calls.filter((c) => c === "planner").length, 1);
-  assert.equal(n, 2);
+  assert.equal(paused(g.r)?.type, "approval");
+  assert.equal(knobs.calls.filter((c) => c === "planner").length, 2);
+  assert.match(ctxs[0], /Task 1 of 3[\s\S]*tenants schema/);
+  assert.match(ctxs[2], /Task 3 of 3[\s\S]*login route/);
 });
 
 test("a middle task out of turns is replaced by its smaller tasks, even after an earlier task needed a fix", async () => {
@@ -201,19 +205,7 @@ test("a middle task out of turns is replaced by its smaller tasks, even after an
   assert.match(ctxs[4], /Task 4 of 4[\s\S]*three/);
 });
 
-test("tasks have no cap: a ticket of 12 tasks still splits again, and a revision out of turns goes to the CEO", async () => {
-  knobs.override.triage = () => ({ title: "t", priority: "P2", specialty: "fullstack", clear: true, flags: FLAGS, criteria: ["c"], summary: "ok",
-    split: Array.from({ length: 12 }, (_, i) => `task ${i + 1}`) });
-  knobs.override.dev = () => {
-    throw new TurnLimit("dev: error_max_turns (max_turns)");
-  };
-  knobs.override.planner = () => ({ split: ["task 1a", "task 1b"], summary: "ok" });
-  const full = await start();
-  assert.match(String(paused(full.r)?.reason), /even after the planner split it: task 1a/);
-  assert.equal(knobs.calls.filter((c) => c === "planner").length, 1);
-  knobs.calls = [];
-
-  knobs.override.triage = undefined;
+test("a revision out of turns goes to the CEO, not to a split", async () => {
   let n = 0;
   knobs.override.dev = () => {
     if (++n === 2) throw new TurnLimit("dev: error_max_turns (max_turns)");

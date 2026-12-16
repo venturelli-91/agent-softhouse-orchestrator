@@ -8,7 +8,7 @@ Risk flags carry rules: triage and the planner get the whole map, and the dev, r
 
 Incident tickets go from triage straight to the planner and adopted trees straight to the dev, never through `discovery`.
 
-A dev that runs out of turns on its first pass goes to `resplit`, which splits what is left into smaller tasks; a task it made that runs out again goes to the CEO ([04-planner.md](04-planner.md)).
+A dev that runs out of turns on its first pass goes to `resplit`, which splits what is left into smaller tasks; a task it made that runs out again is split again ([04-planner.md](04-planner.md)).
 
 With `specs` on, triage and the planner hand the ticket to `spec` instead of the dev, and `spec_doc` commits it after the dev's verified commit; `ceo_approval` gets a `spec` pause for a risky one ([23-delivery-specs.md](23-delivery-specs.md)). Adopted trees and incidents skip both.
 

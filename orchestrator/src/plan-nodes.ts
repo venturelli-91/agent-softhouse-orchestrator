@@ -106,7 +106,6 @@ export const resplit = guarded("resplit", async (t) => {
   const tasks = current ? [...t.tasks.slice(0, t.task_done), ...output.split, ...t.tasks.slice(t.task_done + 1)] : output.split;
   return {
     tasks,
-    split_tasks: [...t.split_tasks, ...output.split],
     status: "dev",
     history: log(t, "resplit", `split into ${output.split.length} smaller tasks`, usage),
   };
