@@ -50,7 +50,9 @@ their own delivery.
 
 `.github/workflows/ci.yml` (root, with `working-directory: orchestrator`): Node 24,
 `npm ci`, `npm run typecheck`, `npm test`, `permissions: contents: read`, no secrets,
-triggered only by changes in `orchestrator/`. (It used to live inside `orchestrator/` and
+triggered only by changes in `orchestrator/`. A pull request runs Ubuntu and `isolated`; Windows runs
+only on `main` after the merge (the slowest job, it guards local runs), and `push` runs only on `main`,
+so a PR commit is tested once. (It used to live inside `orchestrator/` and
 GitHub did not run it; moved at publishing.)
 
 ## Security — round 4 (automatic review)
