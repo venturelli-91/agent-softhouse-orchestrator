@@ -80,11 +80,13 @@ A self-hosted runner does the work on your machine: GitHub counts no minutes. On
 
    ```bash
    echo "$USER ALL=(ALL) NOPASSWD:ALL" | sudo tee /etc/sudoers.d/runner
+   sudo curl -fsSL -o /etc/apt/keyrings/githubcli.gpg https://cli.github.com/packages/githubcli-archive-keyring.gpg
+   echo "deb [signed-by=/etc/apt/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list
    sudo apt-get update && sudo apt-get install -y git curl gh
    sudo mkdir -p /opt/hostedtoolcache && sudo chown "$USER" /opt/hostedtoolcache
    ```
 
-   Node lives there, outside your home, which the agent user cannot enter.
+   Node lives there, outside your home, which the agent user cannot enter. `gh` comes from GitHub: Ubuntu's own is too old to download the state.
 4. Inbox repo > Settings > Actions > Runners > New self-hosted runner > Linux x64: run its commands, then
    `printf 'RUNNER_TOOL_CACHE=/opt/hostedtoolcache\nAGENT_TOOLSDIRECTORY=/opt/hostedtoolcache\n' >> .env` and
    `sudo ./svc.sh install && sudo ./svc.sh start`.

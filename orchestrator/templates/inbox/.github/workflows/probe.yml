@@ -38,7 +38,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name probe --dir "$RUNNER_TEMP/state"
+          for i in 1 2 3 4 5; do gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name probe --dir "$RUNNER_TEMP/state" && break; sleep 3; done # a new artifact takes a moment to be listed
           bash state.sh restore "$HOME/orch-home" /srv/orch/work "$RUNNER_TEMP/state"
           grep -q home "$HOME/orch-home/a" && echo more >> /srv/orch/work/apps/b && sudo -n -u agent bash -c 'echo agent >> /srv/orch/work/apps/b' && echo "state ok"
   # Needs the Claude secret; a few hundred tokens. The program the dev's shell starts looks for the token in its own environment and in /proc.
@@ -68,7 +68,7 @@ jobs:
           writeFileSync("result", all.includes("CLAUDE_CODE_OAUTH_TOKEN") ? "visible" : "hidden");
           JS
           git init -q -b main; git config user.name probe; git config user.email probe@x.local; echo '{"name":"p","version":"1.0.0"}' > package.json
-          sudo -n -u agent --preserve-env=CLAUDE_CODE_OAUTH_TOKEN -- env -u XDG_CONFIG_HOME "PATH=$PATH" HOME=/home/agent CLAUDE_CODE_SHELL_PREFIX=/usr/local/bin/orch-shell \
+          sudo -n -u agent --preserve-env=CLAUDE_CODE_OAUTH_TOKEN -- env -u XDG_CONFIG_HOME "PATH=$PATH" HOME=/home/agent GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="*" CLAUDE_CODE_SHELL_PREFIX=/usr/local/bin/orch-shell \
             claude -p "Run these four commands with Bash, one call each, in this order, then say what each one printed: node look.mjs / npm install is-odd / git add package.json / git commit -m probe" --model claude-haiku-5-5 --max-turns 10 \
             --setting-sources "" --permission-mode dontAsk --tools Bash --allowedTools "Bash(node look.mjs)" "Bash(npm install *)" "Bash(git add *)" "Bash(git commit *)" < /dev/null
           echo "token: $(cat result)"; ls node_modules; git log --oneline
