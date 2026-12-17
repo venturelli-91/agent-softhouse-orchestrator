@@ -20,6 +20,6 @@ Cost is reported by Claude Code on the subscription login ("US$" is an API-equiv
 
 ### Controls
 
-`TOKEN_BUDGET_TICKET` (per ticket, scales with atomic tasks), `TOKEN_CAP_DAILY` (rolling 24h), failed-run spend is counted, and `NOTIFY_URL` pings your phone (for example an ntfy.sh topic) when a ticket is waiting.
+`TOKEN_BUDGET_TICKET` (per ticket, scales with atomic tasks) and `TOKEN_CAP_DAILY` (rolling 24h) are optional and off by default: in `orch auto` the owner chose to let the Claude plan's usage limit be the only stop. Failed-run spend is counted, and `NOTIFY_URL` pings your phone (for example an ntfy.sh topic) when a ticket is waiting.
 
 

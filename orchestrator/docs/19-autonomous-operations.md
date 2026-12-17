@@ -46,18 +46,19 @@ Each instruction becomes an acceptance criterion of the ticket, `Owner instructi
 
 ## When it runs
 
-On a new idea, on your comment, every 6 hours, and by hand (Actions > orch > Run workflow). One run at a time. The queue is read from the open issues, so a missed event loses nothing.
+On a new idea, on your comment, every 6 hours, and by hand (Actions > orch > Run workflow). One run at a time; a run that ends with work left starts the next at once. The queue is read from the open issues, so a missed event loses nothing.
 
 ## State
 
-`ORCH_HOME` (tickets, idea files) and the checkouts are saved as the private artifact `state` at the end of every run, also after a failure, and restored by the next. The last two are kept. Losing it does not lose code: pull requests and repositories are on GitHub. An idea in progress would be planned again.
+`ORCH_HOME` (tickets, idea files) and the checkouts are saved as the private artifact `state` at the end of every run, also after a failure, and restored by the next. A run cut off by a shutdown saves nothing: the next starts from the last saved state and redoes the task under way. The last two are kept. Losing it does not lose code: pull requests and repositories are on GitHub. An idea in progress would be planned again.
 
 ## Problems
 
 | Symptom | Cause and what to do |
 |---|---|
 | Job fails at "Is there anything to do?" | a secret is missing: [18-autonomous-setup.md](18-autonomous-setup.md) |
-| Job fails at "Isolate the agent user" | the runner image changed and the proof failed. Nothing ran. Read the message and fix `isolate.sh` |
+| Job fails at "Isolate the agent user" | the runner image or your machine changed and the proof failed. Nothing ran. Read the message and fix `isolate.sh` or the machine |
+| Runs wait in "Queued" | your own runner is off: turn the PC on and sign in. A run waits up to 24 hours |
 | "no CI checks found, not merging" | the repository has no CI, or the token cannot read Actions |
 | "base is red" | the repository's own tests fail before any change; fix them or open an idea for it |
 | Nothing new, no comment | the plan limit was reached; the next run continues. The job log says `later` |

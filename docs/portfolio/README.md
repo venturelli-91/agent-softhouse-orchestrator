@@ -5,7 +5,7 @@
 
 **Repository:** Agent Softhouse Orchestrator (URL pending the repo rename)
 **Role:** Solo author (design, implementation, security hardening, evaluation)
-**Timeline:** Oct 31 – Nov 17, 2026 · 402 commits · 51 merged PRs (measured on 2026-11-17, see [VERIFIED.md](VERIFIED.md))
+**Timeline:** Oct 31 – Dec 17, 2026 · 599 commits · 97 merged PRs (measured on 2026-12-17; the Nov 17 audit is in [VERIFIED.md](VERIFIED.md))
 **Stack:** TypeScript, Node 24, LangGraph.js, zod, Claude Code CLI (`claude -p`), GitHub CLI, GitHub Actions
 **License:** MIT
 
@@ -20,15 +20,17 @@ So I built an **orchestrator** that turns those rules into a **graph**. Each rol
 
 Result: a CLI (`orch`) that takes a plain-English request, drives it through triage → (planning) → dev → review → QA → publish (draft PR) → CEO approval → merge/deploy, and then watches the deployed product, opening P0 hotfix tickets and rollback proposals when it fails.
 
-*Counts in this table are as of 2026-11-17.*
+Since December it also runs **unattended** (`orch auto`): an idea written as a GitHub issue gets questions, a PRD and a backlog; after the owner's `ok` it creates the repository and takes every delivery through the same graph to the merge. It runs on GitHub Actions, on GitHub's machines or on the owner's own PC, and agent-written code runs as a separate OS user that a script proves cannot reach any token before every run.
+
+*Counts in this table are as of 2026-12-17.*
 
 | Metric | Value |
 |---|---|
-| Source (`orchestrator/src`) | ~3,700 lines of TypeScript in 48 files |
-| Automated tests | 418 defined (140 unit, 278 integration; 2 integration tests skip where symlinks are unavailable; `node:test`, no network, no model, no credentials) |
+| Source (`orchestrator/src`) | ~6,000 lines of TypeScript in 66 files |
+| Automated tests | 589 defined (237 unit, 352 integration; 11 integration tests skip on Windows; `node:test`, no network, no model, no credentials) |
 | Runtime dependencies | 3 (`@langchain/langgraph`, `@langchain/core`, `zod`) |
 | Graph nodes | 15 (triage, discovery, planner, dev, reviewer, design, qa, webcheck, load, publish, ceo_approval, merge_pr, deploy, verify_deploy, docs_pre) |
-| Agent prompts | 22 in `orchestrator/agents/` |
+| Agent prompts | 23 in `orchestrator/agents/` |
 | Cost per ticket | one sample: US$0.2308 for a trivial ticket (86 s, 0 revisions), as of 2026-11-08, evidence in `docs/evidence/cost-1/`; a typical cost is to be measured |
 
 

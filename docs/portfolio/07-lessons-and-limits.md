@@ -48,7 +48,9 @@ A selection of real bugs, because they say more than the happy path:
 - Built for **individual, local use**, not as a multi-tenant service.
 - Validated on **a handful of real tickets** in a throwaway repo; not a production-scale benchmark.
 - The **command deploy target and HTTP probe were validated once, on a local staging service** (one cycle, no hosted environment, no real credentials; see `playbooks/2026-11-04-orchestrator-decisions.md`); a hosted staging run is still the next validation.
-- `npm test` still runs **on the host**; the full mitigation is a container/OS sandbox.
+- In manual runs `npm test` still runs **on the host**; `orch auto` runs it as a separate OS user, not in a container.
+- On a self-hosted runner, the state is saved at the end of each run (up to 4 hours): turning the computer off mid-run loses that run's unsaved work, which the next run redoes.
+- One idea and one ticket at a time: throughput is bounded by a single machine and the plan's usage limit.
 - The JSON checkpointer rewrites on each checkpoint.
 - Dev evals saturate; planner-criteria *quality* is not measured.
 

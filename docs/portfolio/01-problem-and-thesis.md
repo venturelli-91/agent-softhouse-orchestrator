@@ -24,6 +24,7 @@ Three design rules follow:
 1. **The graph decides, the agent proposes.** An agent returns structured output (validated by zod). The router, not the agent, picks the next node.
 2. **Evidence is computed, not declared.** Commit existence, a clean tree, allowed paths and `npm test` are checked by the host code at several points. The agent's claim counts for nothing.
 3. **Fail closed.** Any error, timeout, invalid output or turn limit becomes an escalation to the human. The system never "continues anyway".
+   In autonomous mode the owner chose the opposite default for ordinary failures: the policy retries every escalation with no cap, and a task that runs out of time is split again. Tampering, changed settings, a forbidden path or a missing setup still wait for the human.
 
 Why a graph? A software delivery process is already a state machine with loops (revision cycles), branches (clear vs. ambiguous requests), human pauses and terminal states. LangGraph models that directly, gives a checkpointer for pause/resume, and makes the flow *visible* (the README diagram is generated from the real graph).
 
