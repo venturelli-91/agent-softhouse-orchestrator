@@ -2,10 +2,12 @@
 
 A TypeScript CLI where a [LangGraph.js](https://langchain-ai.github.io/langgraphjs/) state machine drives a team of AI agents (triage, planner, dev, reviewer, QA)
 from a plain-English request to a draft PR, then to merge and deploy after a human approves.
+In autonomous mode (`orch auto`) a GitHub issue with an idea becomes a planned, built and merged project, unattended after the owner's ok.
 
 - The flow is a graph in code. The model cannot skip a step by being persuaded.
-- Limits (token budget, revision cap, no self-approval) are code checks, not prompt advice.
-- Nothing merges or deploys without an explicit human decision on verified evidence.
+- Limits (revision cap, no self-approval, evidence checks, an optional token budget) are code checks, not prompt advice.
+- Nothing merges or deploys without an explicit human decision on verified evidence; in autonomous mode the owner's ok on the plan is that decision, and anything risky still waits for them.
+- Code written by agents runs as a separate OS user that cannot reach any token, proved by a script before every run.
 
 ## The ticket graph
 
@@ -61,6 +63,18 @@ TOTAL COST-1 status=simulated_deploy revisions=0 tokens=130878 86.1s US$0.231
 COST-1: simulated_deploy
 ```
 
+## Autonomous mode
+
+The owner writes an idea as an issue in a private inbox repository, even from a phone. A GitHub Actions job, on GitHub's machines or on the owner's own computer, then:
+
+1. asks up to 3 rounds of questions, each with a recommended answer (or skips them on "decide por mim");
+2. writes the PRD, decision records, architecture and a backlog of small deliveries, and waits for `ok`;
+3. creates the repository and takes each delivery through the graph above: spec, dev, review, QA, CI, merge;
+4. splits a task again whenever the dev runs out of time, retries every failure, and runs back to back until the Claude plan's usage limit; tampering or a risky change waits for the owner.
+
+The runner can be the owner's own PC (a dedicated WSL distro), so it spends no Actions minutes.
+Details: [17-autonomous.md](orchestrator/docs/17-autonomous.md), setup [18-autonomous-setup.md](orchestrator/docs/18-autonomous-setup.md), daily use [19-autonomous-operations.md](orchestrator/docs/19-autonomous-operations.md).
+
 ## Run it in 3 commands
 
 Needs Node 24 or newer.
@@ -71,7 +85,7 @@ npm ci
 npm run test:unit
 ```
 
-The unit tests need no network, no model and no credentials (81 tests passed on a clean clone).
+The unit tests need no network, no model and no credentials (237 passed on 2026-12-17; `npm run test:int` adds 352 integration tests).
 
 A real run (`npm run orch -- run "<request>" --repo <path>`) needs the Claude Code CLI logged in,
 a `.env` copied from `orchestrator/.env.example`, and a target git repo.
@@ -83,8 +97,8 @@ No live model run was executed for this README.
 - **Flow as a graph in code, not a prompt:** nodes and edges live in [`graph.ts`](orchestrator/src/graph.ts).
   - Tested in [`graph.part1.int.test.ts`](orchestrator/tests/graph.part1.int.test.ts).
 - **Guardrails enforced in code:**
-  - Token budget ([`flow-limits.ts`](orchestrator/src/flow-limits.ts)): an overrun escalates, test "an exceeded token budget interrupts the ticket".
-    `budgetExceeded` also throws when `TOKEN_BUDGET_TICKET` is missing; no test covers the missing-value case.
+  - Token budget ([`flow-limits.ts`](orchestrator/src/flow-limits.ts)): optional, `0` turns it off (the default); when set, an overrun escalates, test "an exceeded token budget interrupts the ticket".
+    A missing or non-numeric value throws instead of running without a limit.
   - Retry cap of 2 attempts: test "the cap of 2 attempts escalates to the CEO and a third never starts".
   - Reviewer and QA refuse to run if they authored the commit: test "self-approval blocked".
 - **Irreversible actions need a human:** merge and deploy sit behind a LangGraph `interrupt()` in [`ceo-node.ts`](orchestrator/src/ceo-node.ts).

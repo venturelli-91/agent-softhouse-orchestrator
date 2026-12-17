@@ -61,7 +61,7 @@ Each name in `env` must also be a secret of the inbox repo and a line under `env
 
 A self-hosted runner does the work on your machine: GitHub counts no minutes. On Windows it runs in a WSL distro used for nothing else.
 
-1. In PowerShell: `wsl --install -d Ubuntu-24.04`, and create a user. In `%UserProfile%\.wslconfig`, `[wsl2]` `vmIdleTimeout=-1` and `[general]`
+1. In PowerShell: `wsl --install -d Ubuntu-24.04 --name orch-runner` (a distro of its own: step 2 cuts it off from Windows), and create a user. In `%UserProfile%\.wslconfig`, `[wsl2]` `vmIdleTimeout=-1` and `[general]`
    `instanceIdleTimeout=-1` keep it running; the PC must not sleep.
 2. In Ubuntu, `/etc/wsl.conf` cuts it off from Windows (the job stops otherwise): agent code could read the Windows drives and run Windows programs as you.
 
@@ -91,11 +91,14 @@ A self-hosted runner does the work on your machine: GitHub counts no minutes. On
    `printf 'RUNNER_TOOL_CACHE=/opt/hostedtoolcache\nAGENT_TOOLSDIRECTORY=/opt/hostedtoolcache\n' >> .env` and
    `sudo ./svc.sh install && sudo ./svc.sh start`.
 5. `gh variable set ORCH_RUNNER --body self-hosted --repo <you>/orch-inbox`, then run **probe**: it must end with `isolation ok`.
-   Without the variable, the jobs go back to GitHub's runners.
+   Without the variable, the jobs go back to GitHub's runners. The probe runs the inbox's own `isolate.sh`: copy it again from the template after an update.
+6. So it comes back after a restart, in PowerShell: `Register-ScheduledTask -TaskName orch-runner -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME) -Action (New-ScheduledTaskAction -Execute wsl.exe -Argument "-d orch-runner --exec /bin/true")`.
+   It starts the distro when you sign in to Windows, and the runner service with it.
 
 ## Limits
 
 - A job lasts at most 6 hours. After 4 it stops at the next step and, with work left, starts the next run at once:
   the work goes on with no gap until the plan's usage limit, and the schedule picks it up again after that.
 - On GitHub's runners, private repositories spend the free Actions minutes of your account (2,000 a month on the free plan when this was written). Work with no pause runs back to back, so one long idea can use about 720 minutes a day, past the free minutes in 3 days. A check runs every 6 hours: one minute with no open idea, about four while an idea waits for you (about 480 a month if one always does).
-- `TOKEN_BUDGET_TICKET` and `TOKEN_CAP_DAILY` come from `.env.example`; override them under `env:` of the **Work** step.
+- `TOKEN_BUDGET_TICKET` and `TOKEN_CAP_DAILY` come from `.env.example`, where both are off: the plan's usage limit is the only stop. To set one, add it under `env:` of the **Work** step.
+- On your own PC, turning it off mid-run loses what that run did since it started; the next run redoes it.

@@ -11,8 +11,9 @@
 | Forbidden paths | `.env*`, `.github/`, `orchestrator/`, `.orchestrator.json`, keys/credentials; `package.json`, `.npmrc`, lockfiles require CEO review because they execute code on the host |
 | Merge/deploy only with the CEO | The deploy state is only reachable from `ceo_approval` after `interrupt()` |
 | Escalation | Ambiguity, node failure, revision cap, budget and invalid evidence all become an `interrupt({type:"escalation"})` |
-| Token budget | Summed from `history` before each node (`TOKEN_BUDGET_TICKET`); one extra budget is granted per code-verified atomic task, with no ceiling; the daily cap is the real ceiling |
-| Daily cap | Rolling 24h token cap across every agent call |
+| Token budget | Optional, off by default (`TOKEN_BUDGET_TICKET=0`); when set, summed from `history` before each node, with one extra budget per code-verified atomic task. A non-numeric value stops the run instead of running unlimited |
+| Daily cap | Optional rolling 24h token cap across every agent call (`TOKEN_CAP_DAILY`), off unless set |
+| Isolated agent user | In `orch auto`, agents, installs and tests run as the OS user `agent`, with no sudo and no access to any token; `isolate.sh` proves it before every run, also on a self-hosted WSL runner (no Windows drive mounted, no Windows interop) |
 | Large diffs | A diff over the review limit escalates instead of being silently truncated |
 | Modularity | Touching a file above 300 lines or 160 columns blocks the ticket (`src/modularity.ts`) |
 | No hard-coded model | A test scans `src/` for model names; model, effort and turns come only from the environment |

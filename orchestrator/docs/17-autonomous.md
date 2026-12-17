@@ -113,7 +113,7 @@ The idea is the whole project; it is never too big. The backlog has no cap: each
 
 | Choice | Instead of | Why |
 |---|---|---|
-| GitHub Actions | a server | nothing to maintain; the cost is saving the state between runs |
+| GitHub Actions | a server | nothing to maintain; the cost is saving the state between runs. The runner can be GitHub's or your own PC, which spends no Actions minutes |
 | Separate private inbox repo | issues here | this repo is public, and state and ideas of private apps would leak |
 | One idea and one ticket at a time | parallel tickets | no conflicts, predictable use of the plan limit |
 | Another OS user | a container | the same tools work unchanged, and it is proved by a 40-line script |
