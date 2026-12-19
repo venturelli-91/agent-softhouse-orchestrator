@@ -67,6 +67,8 @@ The first commit carries the kickoff, rendered by code from the planner's answer
 
 A file past 150 lines becomes `<name>-1.md`, `<name>-2.md`, and the map lists each part. Titles say the subject; none is a code.
 
+The plan also answers five things no demo shows (secrets in what is distributed, irreversible effects, changes to existing data, costly calls, isolation between users): each applies, with where it is covered, or does not, with why. `npm run eval:readiness` checks three ideas with the real model.
+
 ## The conversation
 
 The method comes from three skills (grilling, brainstorming, writing-plans), written into the context of the agents; no plugin runs in the cloud.

@@ -3,7 +3,7 @@
 import { DONE } from "../ticket-store.ts";
 import { asOwner, OWNER, ownerCriteria, type T } from "../ticket.ts";
 import type { Issue, Said } from "./inbox.ts";
-import { BacklogLine, type Plan, requestOf } from "./kickoff.ts";
+import { BacklogLine, type Plan, readinessOf, requestOf } from "./kickoff.ts";
 import { decide, LIMIT, ownerAnswer, type Pause } from "./policy.ts";
 
 export type IdeaState = {
@@ -44,6 +44,7 @@ function planned(s: IdeaState) {
     s.created && s.plan.stack_why ? `**Tecnologia:** ${s.plan.stack_why}` : "",
     `**O que vou entregar, em ordem:**\n${backlog.map((l, i) => `${i + 1}. ${l.title}`).join("\n")}`,
     decisions.length ? `**Decidi por você** (comente se quiser mudar):\n${bullets(decisions.map((d) => `${d.title} → **${d.decision}**. ${d.why}`))}` : "",
+    s.plan.readiness ? `**Antes de alguém depender disso:**\n${readinessOf(s.plan)}` : "",
     scope_out.length ? `**Ficou de fora:**\n${bullets(scope_out)}` : "",
   ].filter(Boolean).join("\n\n");
 }
