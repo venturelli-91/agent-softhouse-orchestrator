@@ -92,11 +92,21 @@ const tidy = (p: Plan): Plan => {
     if (k !== "title" && k !== "option") return flat;
     return noCode(flat);
   });
+  // A delivery number past the backlog covers nothing, so it is not shown as covering.
+  for (const c of checks) {
+    const r = flat.readiness?.[c];
+    if (r) r.deliveries = r.deliveries.filter((n) => n <= flat.backlog.length);
+  }
+  // A revised plan may copy the held lines it read into `criteria`: code owns them, so the copies go.
+  const own = (all: string[]) => {
+    const kept = all.filter((x) => !checks.some((c) => x.startsWith(`${CHECKS[c]}: `)));
+    return kept.length ? kept : all;
+  };
   const holds = (n: number) => checks.flatMap((c) => {
     const r = flat.readiness?.[c];
     return r?.applies && r.deliveries.includes(n) ? [`${CHECKS[c]}: ${r.how}`] : [];
   });
-  return { ...flat, backlog: flat.backlog.map((l, i) => ({ ...l, depends_on: l.depends_on.filter((n) => n <= i), holds: flat.readiness ? holds(i + 1) : l.holds })) };
+  return { ...flat, backlog: flat.backlog.map((l, i) => ({ ...l, criteria: own(l.criteria), depends_on: l.depends_on.filter((n) => n <= i), holds: flat.readiness ? holds(i + 1) : l.holds })) };
 };
 
 // A plan saved before the decision records: its question becomes the title, and parsing fills every newer field.

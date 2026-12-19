@@ -152,4 +152,8 @@ test("an applicable readiness check becomes a criterion of the delivery that bui
   assert.match(kickoffDocs({ text: "idea", repo: "", visibility: "private" }, ready, "", "")["docs/product/spec.md"], /\(does not apply\): one user only/);
   assert.match(kickoffDocs({ text: "idea", repo: "", visibility: "private" }, upgradePlan(Plan.parse(plan)), "", "")["docs/product/spec.md"], /Not assessed\./);
   assert.equal(Plan.safeParse({ ...plan, readiness: { secrets: no } }).success, false);
+  const copied = upgradePlan({ ...ready, backlog: ready.backlog.map((l) => ({ ...l, criteria: [...l.criteria, ...l.holds] })) });
+  assert.deepEqual(copied.backlog, ready.backlog);
+  const past = upgradePlan(Plan.parse({ ...plan, readiness: { ...answers, isolation: { ...answers.isolation, deliveries: [99] } } }));
+  assert.match(planMarkdown(past), /applies, in no delivery/);
 });
