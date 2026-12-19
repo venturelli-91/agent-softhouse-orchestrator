@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { kickoff, Plan } from "../src/auto/kickoff.ts";
+import { kickoff, Plan, planMarkdown } from "../src/auto/kickoff.ts";
 import { registerExecutor } from "../src/run-agent.ts";
 import { commonFiles, Custom } from "../src/auto/skeleton.ts";
 import { ciFor, KNOWN } from "../src/auto/stacks.ts";
@@ -142,4 +142,7 @@ test("the kickoff asks for small deliveries, as many as the scope needs, and nev
   assert.match(seen, /as many as the scope needs; never leave scope out to keep the list short/);
   assert.match(seen, /one user story, or a slice of one[\s\S]*one behaviour end to end/);
   assert.doesNotMatch(seen, /At most 8/);
+  for (const check of ["secrets", "irreversible", "data_change", "costly_calls", "isolation"]) assert.match(seen, new RegExp(`- ${check}: `));
+  const ready = Plan.parse({ ...plan, readiness: [{ check: "isolation", applies: false, how: "one user only" }] });
+  assert.match(planMarkdown(ready), /Before someone depends on it[\s\S]*another's data.*does not apply\. one user only/);
 });

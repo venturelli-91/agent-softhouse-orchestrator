@@ -17,6 +17,7 @@
     "eval:stages": "node --env-file=.env scripts/eval-stages.ts",
     "eval:discovery": "node --env-file=.env scripts/eval-discovery.ts",
     "eval:dev": "node --env-file=.env scripts/eval-dev.ts",
+    "eval:readiness": "node --env-file=.env scripts/eval-readiness.ts",
     "test:unit": "node --test \"tests/!(*.int).test.ts\"",
     "test:int": "node --test \"tests/*.int.test.ts\"",
     "test": "npm run test:unit && npm run test:int"

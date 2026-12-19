@@ -27,6 +27,15 @@ const AiQuality = z.object({
   examples_from: line.describe("invented or rewritten, and which real ones the CEO adds in their local file"),
   min_score: z.number().int().min(1).max(100).describe("percentage of the examples that must be good"),
 });
+// What a demo never shows. A diff review cannot see something that was never built, so the plan answers each one.
+const CHECKS = {
+  secrets: "nothing secret is in what gets distributed (page, package, image, log)",
+  irreversible: "an effect that cannot be undone (money, a send, a delete outside the app) is proved in a test mode first, and an event coming from outside is authenticated",
+  data_change: "a change to data that already exists has a way back and is verified",
+  costly_calls: "a costly or unpredictable call (AI model, paid API) can be switched off, has a limit, and answers from a real source",
+  isolation: "one user or customer never reaches another's data, proved by a test",
+} as const;
+type Check = keyof typeof CHECKS;
 export const BacklogLine = z.object({
     title: z.string().min(3).max(120), request: line, criteria: z.array(line).min(1).max(8),
     goal: z.string().max(1000).default(""),
@@ -57,6 +66,12 @@ export const Plan = z.object({
     components: z.array(z.object({ name: short, responsibility: line })).min(1).max(12),
     flow: z.array(z.object({ from: short, to: short, what: short })).max(20).default([]).describe("the main flow, as pairs between component names"),
   }).optional(),
+  // Defaults to empty so a plan saved before this field still parses.
+  readiness: z.array(z.object({
+    check: z.enum(Object.keys(CHECKS) as [Check, ...Check[]]),
+    applies: z.boolean(),
+    how: line.describe("when it applies, the delivery and criterion or the constraint that covers it; when not, why"),
+  })).max(5).default([]),
   // As many lines as the scope needs: a small delivery leaves the model less to guess, so less to make up.
   backlog: z.array(BacklogLine).min(1),
 });
@@ -106,6 +121,9 @@ export async function kickoff(idea: Idea, cwd: string, isNew: boolean, talked = 
         "Each line is one user story, or a slice of one, that a developer delivers in a small pull request: one behaviour end to end, " +
         "about one route, table or screen with its tests, and at most 3 or 4 criteria. A story that needs more becomes several lines in order. " +
         "Plan nothing that needs a credential, a paid service or a hosting account: leave it in `scope_out` and say what the CEO has to provide.",
+      "`readiness`: what has to hold before someone depends on this, though no demo shows it. Answer all of these, once each:\n" +
+        Object.entries(CHECKS).map(([k, v]) => `- ${k}: ${v}`).join("\n") +
+        "\nOne applies only when this product really has that part; do not add features to make it apply. When it applies, it is a criterion of the delivery that builds that part, or a constraint: a separate delivery only when no other one builds it. What needs the CEO's account or credential stays in `scope_out`.",
       "`ai` of each line: fill it only when the product itself asks an AI model for something in that delivery. The delivery then carries its example set and a command that scores the real model, which the CEO runs with their own key; tests here use fake answers. Use the definition and the minimum the CEO gave. Their real examples stay out of the repository and of this plan.",
       "`requirements`: each thing the CEO asked that could be read more than one way, quoted, and how you settled it. `decisions`: one record per real choice, with the alternatives you weighed and why each lost, and what it costs later. " +
         "`trade_offs`: what was given up for what. `architecture`: the parts and the main flow between them, by the same names. Each backlog line also says its goal, the value for the CEO, the earlier lines it needs, its own scope in and out, and the risk flags it really touches.",
@@ -150,6 +168,8 @@ const framing = (l: Line, all: Line[]) =>
 const framed = (l: Line, all: Line[]) => (framing(l, all) ? `\n\n${framing(l, all)}` : "");
 export const requestOf = (l: Line, all: Line[] = []) => `${l.title}\n\n${l.request}${framed(l, all)}${aiMarkdown(l)}\n\nDone when:\n${doneWhen(l)}`;
 
+const readinessOf = (p: Plan) => list((p.readiness ?? []).map((r) => `${CHECKS[r.check]}: ${r.applies ? "" : "does not apply. "}${r.how}`), "Not assessed.");
+
 const specSections = (idea: Idea, p: Plan) => [
   `## Given: the idea, as written\n\n${idea.text.split("\n").map((l) => `> ${l}`).join("\n")}`,
   `## Decided: problem\n\n${p.problem}`,
@@ -159,6 +179,7 @@ const specSections = (idea: Idea, p: Plan) => [
   `## Out of scope\n\n${list(p.scope_out)}`,
   `## Constraints\n\n${list(p.constraints)}`,
   `## User stories\n\n${list(p.stories)}`,
+  `## Before someone depends on it\n\n${readinessOf(p)}`,
 ];
 
 const approachesOf = (p: Plan) => p.approaches.map((a) => `- **${a.name}**${a.chosen ? " (chosen)" : ""}. For: ${a.advantage} Against: ${a.cost}`).join("\n");
@@ -243,6 +264,7 @@ export const planMarkdown = (p: Plan) =>
     p.stack_why && `**Technology:** ${p.stack_why}`,
     `## In scope\n\n${list(p.scope_in)}`,
     `## Out of scope\n\n${list(p.scope_out)}`,
+    p.readiness?.length && `## Before someone depends on it\n\n${readinessOf(p)}`,
     p.constraints?.length && `## Rules and limits\n\n${list(p.constraints)}`,
     p.approaches?.length && `## Ways considered\n\n${approachesOf(p)}`,
     p.requirements?.length && `## What was open, and how I read it\n\n${list(p.requirements.map((r) => `"${r.asked}": ${r.decision}. ${r.why}`))}`,
