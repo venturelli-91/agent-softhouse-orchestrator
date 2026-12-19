@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { kickoff, Plan, planMarkdown } from "../src/auto/kickoff.ts";
+import { kickoff, kickoffDocs, Plan, planMarkdown, requestOf, upgradePlan } from "../src/auto/kickoff.ts";
 import { registerExecutor } from "../src/run-agent.ts";
 import { commonFiles, Custom } from "../src/auto/skeleton.ts";
 import { ciFor, KNOWN } from "../src/auto/stacks.ts";
@@ -100,7 +100,6 @@ test("a backlog takes as many deliveries as the scope needs, and a document past
 });
 
 test("what the model writes cannot split a decision record, lose a doc from the editable list, or open a title with a code", async () => {
-  const { upgradePlan } = await import("../src/auto/kickoff.ts");
   const long = Array.from({ length: 160 }, (_, i) => `- item ${i}`).join("\n").slice(0, 999);
   const adr = (title: string) => ({ title, context: long, decision: "Parquet", why: "cheap", alternatives: [{ option: "D2: SQLite", pros: "one file", cons: "one writer", why_not: "concurrency" }] });
   const p = upgradePlan(Plan.parse({ ...deep, decisions: [adr("ADR-1: Storage"), adr("Storage"), ...Array.from({ length: 10 }, (_, i) => adr(`Choice ${i + 1}`))],
@@ -119,7 +118,6 @@ test("what the model writes cannot split a decision record, lose a doc from the 
 });
 
 test("a title the code cut stays valid when the plan is read again, and a request keeps its paragraphs", async () => {
-  const { upgradePlan } = await import("../src/auto/kickoff.ts");
   const once = upgradePlan(Plan.parse({ ...deep, backlog: [{ title: "D2: UI", request: "first part\n\n- one\n- two", criteria: ["works\nwell"] }] }));
   const twice = upgradePlan(once);
   assert.equal(twice.backlog[0].title, "D2: UI");
@@ -143,6 +141,15 @@ test("the kickoff asks for small deliveries, as many as the scope needs, and nev
   assert.match(seen, /one user story, or a slice of one[\s\S]*one behaviour end to end/);
   assert.doesNotMatch(seen, /At most 8/);
   for (const check of ["secrets", "irreversible", "data_change", "costly_calls", "isolation"]) assert.match(seen, new RegExp(`- ${check}: `));
-  const ready = Plan.parse({ ...plan, readiness: [{ check: "isolation", applies: false, how: "one user only" }] });
-  assert.match(planMarkdown(ready), /Before someone depends on it[\s\S]*another's data.*does not apply\. one user only/);
+});
+
+test("an applicable readiness check becomes a criterion of the delivery that builds it, and every check is shown", () => {
+  const no = { applies: false, how: "one user only", deliveries: [] };
+  const answers = { secrets: no, irreversible: no, data_change: no, costly_calls: no, isolation: { applies: true, how: "B never lists A's rows", deliveries: [1] } };
+  const ready = upgradePlan(Plan.parse({ ...plan, readiness: answers }));
+  assert.match(requestOf(ready.backlog[0], ready.backlog), /Done when:[\s\S]*another's data.*B never lists A's rows/);
+  assert.match(planMarkdown(ready), /another's data.*\(delivery 1\)[\s\S]*Done when:\n[\s\S]*B never lists A's rows/);
+  assert.match(kickoffDocs({ text: "idea", repo: "", visibility: "private" }, ready, "", "")["docs/product/spec.md"], /\(does not apply\): one user only/);
+  assert.match(kickoffDocs({ text: "idea", repo: "", visibility: "private" }, upgradePlan(Plan.parse(plan)), "", "")["docs/product/spec.md"], /Not assessed\./);
+  assert.equal(Plan.safeParse({ ...plan, readiness: { secrets: no } }).success, false);
 });
