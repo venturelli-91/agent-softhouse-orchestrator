@@ -6,6 +6,7 @@ Ticket: $ARGUMENTS
 
 Run this chain, in order, using the Agent tool:
 
+0. Before anything else, invoke `Skill(skill: "grilling")`, then `superpowers:brainstorming` and `superpowers:writing-plans`, as `CLAUDE.md` requires ("Before anything: grill-me and superpowers"). Do not triage, plan or start a ticket until the CEO has confirmed the shared understanding.
 1. Check the routing table in `CLAUDE.md` and pick the correct dev subagent
    (`dev-frontend`, `dev-backend`, `dev-fullstack`, `dev-mobile`, `dev-integrations`,
    `ai-engineer` or `data-engineer`). If the ticket does not make clear which agent to

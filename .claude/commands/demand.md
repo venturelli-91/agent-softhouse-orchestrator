@@ -9,6 +9,7 @@ Run this chain, in order, using the Agent tool to invoke each subagent:
 0. **Detect the case** yourself, before any subagent. If the repo has no product code
    (only `orchestrator/`, docs and config files), it is **greenfield**; otherwise it is
    **existing**. Say which one and pass the case to every step below.
+0. Before anything else, invoke `Skill(skill: "grilling")`, then `superpowers:brainstorming` and `superpowers:writing-plans`, as `CLAUDE.md` requires ("Before anything: grill-me and superpowers"). Do not triage, plan or start a ticket until the CEO has confirmed the shared understanding.
 1. **`demand-analyst`** — produce the Briefing (template in the agent's file). If the
    goal, affected user or acceptance criteria cannot be filled in with confidence, stop
    here and ask the CEO before continuing (do not proceed on assumptions).

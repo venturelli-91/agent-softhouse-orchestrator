@@ -18,6 +18,17 @@ The CEO is the human user. They set vision, priorities, budget and critical appr
 Each agent below organizes one part of the delivery, but no decision in the "Autonomy
 matrix" (section below) may be taken without them.
 
+## Before anything: grill-me and superpowers (mandatory)
+
+Before anything that will create or change something (a project, feature, plan, ticket or doc), always, in this order, even when the CEO says "no questions" or "just go":
+
+1. `grilling`: interview the CEO in rounds, each question with a recommended answer, until the design tree has no open branch; find facts yourself; the CEO confirms the shared understanding.
+2. `superpowers:brainstorming`: approaches and the design doc.
+3. `superpowers:writing-plans`: the plan, from the approved design.
+4. The full documentation set (principle 10: spec, decision records, trade-offs, architecture, backlog and criteria, testing) before the first ticket.
+
+Only then `/ticket` or `orch run`. "No questions" means grilling with recommended answers the CEO can accept in one reply, never skipping it. Answering a question or reading code needs none of this; nothing else is exempt.
+
 ## Principles
 
 1. Do not start building without a goal, a user and acceptance criteria.
