@@ -4,6 +4,7 @@ description: Single entry point for any CEO request — runs Triage and automati
 
 CEO request: $ARGUMENTS
 
+0. Before anything else, invoke `Skill(skill: "grilling")`, then `superpowers:brainstorming` and `superpowers:writing-plans`, as `CLAUDE.md` requires ("Before anything: grill-me and superpowers"). Do not triage, plan or start a ticket until the CEO has confirmed the shared understanding.
 1. Invoke the `triage` subagent with the request above.
 2. If triage concludes the request is **already clear enough for a direct ticket**:
    invoke the `ticket` skill (`Skill(skill: "ticket")`) passing the summarized ticket
