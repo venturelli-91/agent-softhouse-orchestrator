@@ -44,6 +44,13 @@ const Answer = z.object({
 });
 // An object, not a list: the model cannot skip a check or answer one twice.
 const Readiness = z.object(Object.fromEntries(checks.map((c) => [c, Answer])) as Record<Check, typeof Answer>);
+// System design before the parts: the load, the limits and where it breaks first.
+const Scale = z.object({
+  peak: line.describe("how many people or requests at the busiest moment"),
+  response_time: line.describe("how long whoever uses it can wait"),
+  never: line.describe("what must never happen"),
+  bottleneck: line.describe("what is likely to give way first at that peak, and why"),
+});
 export const BacklogLine = z.object({
     title: z.string().min(3).max(120), request: line, criteria: z.array(line).min(1).max(8),
     goal: z.string().max(1000).default(""),
@@ -71,6 +78,8 @@ export const Plan = z.object({
     .describe("each thing asked that was open to more than one reading, and how it was settled"),
   decisions: z.array(Adr).max(12).default([]),
   trade_offs: z.array(z.object({ choice: line, instead_of: line, why: line })).max(8).default([]),
+  // Optional like `readiness`: saved plans lack it, `kickoff` requires it.
+  scale: Scale.optional(),
   architecture: z.object({
     components: z.array(z.object({ name: short, responsibility: line })).min(1).max(12),
     flow: z.array(z.object({ from: short, to: short, what: short })).max(20).default([]).describe("the main flow, as pairs between component names"),
@@ -125,7 +134,7 @@ export async function kickoff(idea: Idea, cwd: string, isNew: boolean, talked = 
     role: "planner",
     files: ["demand-analyst", "product-manager", "tech-lead"],
     cwd,
-    schema: Plan.extend({ readiness: Readiness }),
+    schema: Plan.extend({ readiness: Readiness, scale: Scale }),
     context: context(...[
       `CEO request: ${idea.text}`,
       isNew
@@ -146,6 +155,8 @@ export async function kickoff(idea: Idea, cwd: string, isNew: boolean, talked = 
       "`ai` of each line: fill it only when the product itself asks an AI model for something in that delivery. The delivery then carries its example set and a command that scores the real model, which the CEO runs with their own key; tests here use fake answers. Use the definition and the minimum the CEO gave. Their real examples stay out of the repository and of this plan.",
       "`requirements`: each thing the CEO asked that could be read more than one way, quoted, and how you settled it. `decisions`: one record per real choice, with the alternatives you weighed and why each lost, and what it costs later. " +
         "`trade_offs`: what was given up for what. `architecture`: the parts and the main flow between them, by the same names. Each backlog line also says its goal, the value for the CEO, the earlier lines it needs, its own scope in and out, and the risk flags it really touches.",
+      "`scale`: settle it before `architecture`. A number the CEO did not give is written as an assumption, never as a fact. " +
+        "Add a part to `architecture` only when the peak or one of these limits asks for it.",
       "`failures` of each line: think of the person using it on a bad day (missing, repeated, late or malformed input; a service that is down; a stop in the middle; someone without permission) and keep the ones that fit this delivery. `then` is a behaviour a test can check. " +
         "Before you answer, check the plan: every item in scope has a delivery, every criterion can be checked by a test, and nothing contradicts the CEO.",
     ].filter((x) => !!x)),
@@ -238,10 +249,14 @@ const requirementSections = (p: Plan) => [
   `## Decision records\n\n${list(adrFiles(p).map(({ d, file }) => `[${d.title}](../${file})`))}`,
 ].filter((x): x is string => !!x);
 
+const scaleOf = (p: Plan) =>
+  p.scale && `## Load and limits\n\n${list([`Peak: ${p.scale.peak}`, `Response time: ${p.scale.response_time}`, `Must never happen: ${p.scale.never}`, `First bottleneck: ${p.scale.bottleneck}`])}`;
+
 const architectureSections = (p: Plan, about: string) => {
   const a = p.architecture;
   return [
     about,
+    scaleOf(p),
     a && `## Components\n\n${list(a.components.map((c) => `**${c.name}**: ${c.responsibility}`))}`,
     a?.flow.length && `## Main flow\n\n\`\`\`mermaid\n${mermaid(a.components.map((c) => c.name), a.flow)}\n\`\`\``,
     "Not deployed yet.",
@@ -297,6 +312,7 @@ export const planMarkdown = (p: Plan) =>
     p.requirements?.length && `## What was open, and how I read it\n\n${list(p.requirements.map((r) => `"${r.asked}": ${r.decision}. ${r.why}`))}`,
     p.decisions.length && `## Decided for you, please check\n\n${p.decisions.map((d) => `- ${d.title} **${d.decision}** ${d.why}${d.alternatives?.length ? ` Not: ${d.alternatives.map((a) => `${a.option} (${a.why_not})`).join("; ")}.` : ""}`).join("\n")}`,
     p.trade_offs?.length && `## Trade-offs\n\n${list(p.trade_offs.map((t) => `${t.choice}, instead of ${t.instead_of}: ${t.why}`))}`,
+    scaleOf(p),
     p.architecture && `## Parts\n\n${list(p.architecture.components.map((c) => `**${c.name}**: ${c.responsibility}`))}`,
     `## Deliveries, in order\n\n${p.backlog.map((l, i) => `### ${i + 1}. ${l.title}${framed(l, p.backlog)}\n\nDone when:\n${list([...l.criteria, ...(l.holds ?? [])])}${l.failures?.length ? `\n\nWhat can go wrong, and what will happen:\n${list(failuresOf(l))}` : ""}${aiMarkdown(l)}`).join("\n\n")}`,
   ].filter(Boolean).join("\n\n");

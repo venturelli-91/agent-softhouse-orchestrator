@@ -51,6 +51,7 @@ const deep = Plan.parse({
   requirements: [{ asked: "import the billing export", unclear: "which months", decision: "the last 12", why: "what the owner reviews" }],
   decisions: [{ title: "Where the files are stored", context: "exports are large", decision: "Parquet on disk", why: "columnar and cheap",
     alternatives: [{ option: "CSV", pros: "readable", cons: "slow to scan", why_not: "too slow at 10 GB" }], negative: ["needs a reader library"] }],
+  scale: { peak: "one user, once a month (assumed)", response_time: "a minute is fine", never: "a wrong total", bottleneck: "reading the export" },
   trade_offs: [{ choice: "one process", instead_of: "a job queue", why: "one user" }],
   architecture: { components: [{ name: "Importer", responsibility: "reads the export" }, { name: "Store", responsibility: "keeps the files" }],
     flow: [{ from: "Importer", to: "Store", what: 'writes "parquet"' }, { from: "Owner", to: "Importer", what: "runs it" }] },
@@ -72,6 +73,9 @@ test("the kickoff writes each document in its own file, mapped, under 150 lines 
   const adr = docs["docs/decisions/where-the-files-are-stored.md"];
   for (const part of ["# Where the files are stored", "exports are large", "Parquet on disk", "CSV", "too slow at 10 GB", "needs a reader library"]) assert.ok(adr.includes(part), part);
   assert.match(docs["docs/product/requirements-decisions.md"], /import the billing export[\s\S]*the last 12[\s\S]*what the owner reviews/);
+  assert.match(docs["docs/architecture/overview.md"], /Load and limits[\s\S]*one user[\s\S]*a minute[\s\S]*a wrong total[\s\S]*reading the export/);
+  assert.match(planMarkdown(deep), /Load and limits[\s\S]*reading the export/);
+  assert.doesNotMatch(planMarkdown(plan), /Load and limits/);
   assert.match(docs["docs/trade-offs.md"], /one process[\s\S]*a job queue[\s\S]*one user/);
   assert.match(docs["docs/backlog.md"], /first import[\s\S]*the owner sees costs[\s\S]*charts[\s\S]*touches_schema[\s\S]*## 2\. Two[\s\S]*Depends on: 1\. One/);
   const cfg = RepoConfig.parse(JSON.parse(commonFiles({ text: "idea", repo: "", visibility: "private" }, deep, KNOWN.python)[".orchestrator.json"]));
