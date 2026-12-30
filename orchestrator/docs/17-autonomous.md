@@ -69,6 +69,8 @@ A file past 150 lines becomes `<name>-1.md`, `<name>-2.md`, and the map lists ea
 
 The plan also answers five things no demo shows (secrets in what is distributed, irreversible effects, changes to existing data, costly calls, isolation between users): each applies, with where it is covered, or does not, with why. `npm run eval:readiness` checks three ideas with the real model.
 
+Before the parts, the plan states the load and the limits: the peak, how long a user can wait, what must never happen and what gives way first. A number the owner did not give is written as an assumption. They appear in the PRD on the issue and in `docs/architecture/overview.md`, so the owner can correct them.
+
 ## The conversation
 
 The method comes from three skills (grilling, brainstorming, writing-plans), written into the context of the agents; no plugin runs in the cloud.
