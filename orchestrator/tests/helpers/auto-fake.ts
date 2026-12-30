@@ -53,7 +53,7 @@ const NOT_APPLICABLE = { secrets: no, irreversible: no, data_change: no, costly_
 const n = () => db().prs.length + 1;
 defaults.planner = (req) =>
   req.files.includes("demand-analyst")
-    ? { readiness: NOT_APPLICABLE, name: "shop", problem: "The button is unclear", users: "Buyers", scope_in: ["label"], scope_out: [], stories: [], decisions: [{ title: "Which label", context: "The button is unclear", decision: "Submit order", why: "It names the action" }],
+    ? { readiness: NOT_APPLICABLE, scale: { peak: "one buyer at a time (assumed)", response_time: "a page load", never: "a lost order", bottleneck: "none at this size" }, name: "shop", problem: "The button is unclear", users: "Buyers", scope_in: ["label"], scope_out: [], stories: [], decisions: [{ title: "Which label", context: "The button is unclear", decision: "Submit order", why: "It names the action" }],
         backlog: [{ title: "First", request: "Change the label", criteria: ["button says Submit order"] }, { title: "Second", request: "Change it with a permission", criteria: ["button says Submit order"] }] }
     : defaults.triage!(req);
 // The second delivery touches permissions, so it must wait for the owner.
